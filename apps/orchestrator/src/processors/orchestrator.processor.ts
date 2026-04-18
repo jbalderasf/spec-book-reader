@@ -1,17 +1,52 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { Job } from 'bullmq';
-import { ORCHESTRATOR_QUEUE, StateJobPayload } from 'sbr/core';
+import { ORCHESTRATOR_QUEUE, READ_SPECBOOK_JOB, StateJobPayload } from 'sbr/core';
 import { spawn } from 'child_process';
 import * as path from 'path';
+
+type PythonEvent = {
+  type: string;
+  percentage?: number;
+  step?: string;
+  message?: string;
+  outputDir?: string;
+  totalPages?: number;
+  jobId?: string;
+};
 
 @Processor(ORCHESTRATOR_QUEUE)
 export class OrchestratorProcessor extends WorkerHost {
   private readonly logger = new Logger(OrchestratorProcessor.name);
 
   async process(job: Job<StateJobPayload>): Promise<any> {
-    const { pdfPath } = job.data.data as { pdfPath: string };
+    if (job.name === READ_SPECBOOK_JOB) {
+      return this.processReadSpecbook(job);
+    }
+    return this.processConvertPdf(job);
+  }
 
+  private async processReadSpecbook(job: Job<StateJobPayload>): Promise<any> {
+    const { pdfUrl } = job.data.data as { pdfUrl: string };
+
+    const step1Result = await this.runPythonConvert(job, pdfUrl, 'Procesando archivo pdf...');
+
+    // Step 2: Extract data with LLM (pendiente de implementación)
+    // const step2Result = await this.runLlmExtract(job, step1Result.outputDir, 'Extrayendo datos...');
+
+    return step1Result;
+  }
+
+  private processConvertPdf(job: Job<StateJobPayload>): Promise<any> {
+    const { pdfPath } = job.data.data as { pdfPath: string };
+    return this.runPythonConvert(job, pdfPath, null);
+  }
+
+  private runPythonConvert(
+    job: Job<StateJobPayload>,
+    filePath: string,
+    stepLabel: string | null,
+  ): Promise<any> {
     const scriptPath =
       process.env.PDF_PARSER_PATH ??
       path.resolve(process.cwd(), '..', 'pdf-to-md-parser', 'main.py');
@@ -21,7 +56,7 @@ export class OrchestratorProcessor extends WorkerHost {
       path.resolve(path.dirname(scriptPath), '.venv', 'bin', 'python3');
 
     return new Promise((resolve, reject) => {
-      const proc = spawn(pythonBin, [scriptPath, 'convert-pdf-job', pdfPath]);
+      const proc = spawn(pythonBin, [scriptPath, 'convert-pdf-job', filePath]);
 
       let buffer = '';
       let settled = false;
@@ -41,19 +76,11 @@ export class OrchestratorProcessor extends WorkerHost {
         for (const line of lines) {
           if (!line.trim()) continue;
           try {
-            const event = JSON.parse(line) as {
-              type: string;
-              percentage?: number;
-              step?: string;
-              message?: string;
-              outputDir?: string;
-              totalPages?: number;
-              jobId?: string;
-            };
+            const event = JSON.parse(line) as PythonEvent;
 
             if (event.type === 'progress') {
               job
-                .updateProgress({ percentage: event.percentage, step: event.step })
+                .updateProgress({ percentage: event.percentage, step: stepLabel ?? event.step })
                 .catch((e: Error) => this.logger.warn(`updateProgress failed: ${e.message}`));
             } else if (event.type === 'completed') {
               settle(() => resolve(event));

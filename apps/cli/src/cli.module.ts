@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TaskCommand } from './commands/task.command';
 import { ConvertPdfCommand } from './commands/convert-pdf.command';
+import { ReadSpecbookCommand } from './commands/read-specbook.command';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { BullModule } from '@nestjs/bullmq';
 import { ORCHESTRATOR_QUEUE } from 'sbr/core';
@@ -25,6 +26,6 @@ import { ORCHESTRATOR_QUEUE } from 'sbr/core';
     BullModule.registerQueue({ name: ORCHESTRATOR_QUEUE }),
   ],
   controllers: [],
-  providers: [TaskCommand, ConvertPdfCommand],
+  providers: [TaskCommand, ConvertPdfCommand, ReadSpecbookCommand],
 })
 export class CliModule {}
