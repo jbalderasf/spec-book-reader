@@ -4,9 +4,18 @@ import { Queue, QueueEvents } from 'bullmq';
 import { ORCHESTRATOR_QUEUE, StateJobPayload } from 'sbr/core';
 import { ConfigService } from '@nestjs/config';
 
+const BAR_WIDTH = 35;
+
+function renderBar(percentage: number, step: string): void {
+  const filled = Math.round((percentage / 100) * BAR_WIDTH);
+  const bar = '█'.repeat(filled) + '░'.repeat(BAR_WIDTH - filled);
+  const pct = String(percentage).padStart(3);
+  process.stdout.write(`\r  [${bar}] ${pct}%  ${step.padEnd(50)}`);
+}
+
 @Command({
   name: 'convert-pdf',
-  description: 'Convierte un PDF a texto',
+  description: 'Convierte un PDF a Markdown usando el worker',
   arguments: '<pdfPath>',
 })
 export class ConvertPdfCommand extends CommandRunner {
@@ -18,18 +27,14 @@ export class ConvertPdfCommand extends CommandRunner {
   }
 
   async run(passedParam: string[]): Promise<void> {
-    const pdfPath = passedParam[0];
+    const pdfPath = passedParam.join(' ');
 
-    const queueEvents = new QueueEvents(ORCHESTRATOR_QUEUE, {
-      connection: {
-        host: this.configService.get<string>('REDIS_HOST', 'localhost'),
-        port: this.configService.get<number>('REDIS_PORT', 6379),
-      },
-    });
+    const connection = {
+      host: this.configService.get<string>('REDIS_HOST', 'localhost'),
+      port: this.configService.get<number>('REDIS_PORT', 6379),
+    };
 
-    queueEvents.on('progress', ({ jobId, data }) => {
-      console.log(`Job ${jobId} progreso: ${data}%`);
-    });
+    const queueEvents = new QueueEvents(ORCHESTRATOR_QUEUE, { connection });
 
     const payload: StateJobPayload = {
       sessionId: '123e4567-e89b-12d3-a456-426614174000',
@@ -38,19 +43,44 @@ export class ConvertPdfCommand extends CommandRunner {
       data: { pdfPath },
     };
 
+    console.log(`\n  Enviando trabajo al worker…`);
     const job = await this.orchestratorQueue.add(ORCHESTRATOR_QUEUE, payload);
+    console.log(`  Job ID: ${job.id}\n`);
+
+    renderBar(0, 'Esperando worker…');
 
     await new Promise<void>((resolve, reject) => {
-      queueEvents.on('completed', ({ jobId }) => {
-        if (jobId === job.id) {
-          console.log(`Job ${jobId} finalizado con éxito.`);
-          void queueEvents.close().then(resolve);
-        }
+      queueEvents.on('progress', ({ jobId, data }) => {
+        if (jobId !== job.id) return;
+        const { percentage, step } = data as { percentage: number; step: string };
+        renderBar(percentage, step);
       });
-      queueEvents.on('failed', ({ jobId, failedReason }) => {
-        if (jobId === job.id) {
-          void queueEvents.close().then(() => reject(new Error(failedReason)));
+
+      queueEvents.on('completed', ({ jobId, returnvalue }) => {
+        if (jobId !== job.id) return;
+        process.stdout.write('\n');
+
+        try {
+          const result = JSON.parse(returnvalue) as {
+            outputDir?: string;
+            totalPages?: number;
+            jobId?: string;
+          };
+          console.log(`\n  ✓ Conversión completada`);
+          if (result.outputDir) console.log(`  Directorio de salida: ${result.outputDir}`);
+          if (result.totalPages) console.log(`  Páginas procesadas:   ${result.totalPages}`);
+        } catch {
+          console.log(`\n  ✓ Job ${jobId} completado`);
         }
+
+        void queueEvents.close().then(resolve);
+      });
+
+      queueEvents.on('failed', ({ jobId, failedReason }) => {
+        if (jobId !== job.id) return;
+        process.stdout.write('\n');
+        console.error(`\n  ✗ Error: ${failedReason}`);
+        void queueEvents.close().then(() => reject(new Error(failedReason)));
       });
     });
   }
