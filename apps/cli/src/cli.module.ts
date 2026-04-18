@@ -1,10 +1,9 @@
 import { Module } from '@nestjs/common';
-import { CliController } from './cli.controller';
-import { CliService } from './cli.service';
+import { TaskCommand } from './commands/task.command';
 
 @Module({
   imports: [],
-  controllers: [CliController],
-  providers: [CliService],
+  controllers: [],
+  providers: [TaskCommand],
 })
-export class CliModule {}
+export class CliModule { }
