@@ -27,6 +27,12 @@
       ],
       "sbr/core/*": [
         "libs/core/src/*"
+      ],
+      "sbr/openrouter": [
+        "libs/openrouter/src"
+      ],
+      "sbr/openrouter/*": [
+        "libs/openrouter/src/*"
       ]
     }
   }
