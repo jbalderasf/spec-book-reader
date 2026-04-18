@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigService, ConfigModule } from '@nestjs/config';
 import { BullModule } from '@nestjs/bullmq';
 import { ORCHESTRATOR_QUEUE } from 'sbr/core';
+import { OrchestratorProcessor } from './processors/orchestrator.processor';
 
 @Module({
   imports: [
@@ -19,19 +20,17 @@ import { ORCHESTRATOR_QUEUE } from 'sbr/core';
         },
       }),
     }),
-    BullModule.registerQueue(
-      {
-        name: ORCHESTRATOR_QUEUE,
-        defaultJobOptions: {
-          attempts: 2,
-          backoff: { type: 'exponential', delay: 2000 },
-          removeOnComplete: 100,
-          removeOnFail: 200,
-        },
+    BullModule.registerQueue({
+      name: ORCHESTRATOR_QUEUE,
+      defaultJobOptions: {
+        attempts: 2,
+        backoff: { type: 'exponential', delay: 2000 },
+        removeOnComplete: 100,
+        removeOnFail: 200,
       },
-    )
+    }),
   ],
   controllers: [],
-  providers: [],
+  providers: [OrchestratorProcessor],
 })
-export class OrchestratorModule { }
+export class OrchestratorModule {}

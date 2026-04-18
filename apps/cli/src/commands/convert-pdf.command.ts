@@ -1,8 +1,6 @@
-import { Command, CommandRunner, Option } from 'nest-commander';
+import { Command, CommandRunner } from 'nest-commander';
 import { InjectQueue } from '@nestjs/bullmq';
-import { Queue } from 'bullmq';
-import chalk from 'chalk';
-import { QueueEvents } from 'bullmq';
+import { Queue, QueueEvents } from 'bullmq';
 import { ORCHESTRATOR_QUEUE, StateJobPayload } from 'sbr/core';
 import { ConfigService } from '@nestjs/config';
 
@@ -18,6 +16,7 @@ export class ConvertPdfCommand extends CommandRunner {
   ) {
     super();
   }
+
   async run(passedParam: string[]): Promise<void> {
     const pdfPath = passedParam[0];
 
@@ -29,30 +28,30 @@ export class ConvertPdfCommand extends CommandRunner {
     });
 
     queueEvents.on('progress', ({ jobId, data }) => {
-      console.log(`Job ${jobId} reportó progreso: ${data}%`);
+      console.log(`Job ${jobId} progreso: ${data}%`);
     });
 
-    queueEvents.on('completed', ({ jobId }) => {
-      console.log(`Job ${jobId} finalizado con éxito.`);
-    });
-
-    //Inicar el worker
     const payload: StateJobPayload = {
       sessionId: '123e4567-e89b-12d3-a456-426614174000',
       channel: 'cli',
       channelId: '123e4567-e89b-12d3-a456-426614174000',
-      data: {
-        pdfPath,
-      },
+      data: { pdfPath },
     };
 
-    this.executeTask(payload);
+    const job = await this.orchestratorQueue.add(ORCHESTRATOR_QUEUE, payload);
 
-    // Mantener el CLI escuchando
-    await new Promise(() => {});
-  }
-
-  private executeTask(payload: StateJobPayload) {
-    this.orchestratorQueue.add(ORCHESTRATOR_QUEUE, payload);
+    await new Promise<void>((resolve, reject) => {
+      queueEvents.on('completed', ({ jobId }) => {
+        if (jobId === job.id) {
+          console.log(`Job ${jobId} finalizado con éxito.`);
+          void queueEvents.close().then(resolve);
+        }
+      });
+      queueEvents.on('failed', ({ jobId, failedReason }) => {
+        if (jobId === job.id) {
+          void queueEvents.close().then(() => reject(new Error(failedReason)));
+        }
+      });
+    });
   }
 }

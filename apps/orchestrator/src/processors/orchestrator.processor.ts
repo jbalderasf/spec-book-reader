@@ -4,8 +4,8 @@ import { Job } from 'bullmq';
 import { ORCHESTRATOR_QUEUE, StateJobPayload } from 'sbr/core';
 
 @Processor(ORCHESTRATOR_QUEUE)
-export class DlqProcessor extends WorkerHost {
-  private readonly logger = new Logger(DlqProcessor.name);
+export class OrchestratorProcessor extends WorkerHost {
+  private readonly logger = new Logger(OrchestratorProcessor.name);
 
   async process(job: Job<StateJobPayload>): Promise<any> {
     let progress = 0;
