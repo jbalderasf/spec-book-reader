@@ -28,6 +28,12 @@
       "sbr/core/*": [
         "libs/core/src/*"
       ],
+      "sbr/data-extraction": [
+        "libs/data-extraction/src"
+      ],
+      "sbr/data-extraction/*": [
+        "libs/data-extraction/src/*"
+      ],
       "sbr/openrouter": [
         "libs/openrouter/src"
       ],

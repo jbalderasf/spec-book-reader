@@ -28,6 +28,15 @@
         "tsConfigPath": "libs/core/tsconfig.lib.json"
       }
     },
+    "data-extraction": {
+      "type": "library",
+      "root": "libs/data-extraction",
+      "entryFile": "index",
+      "sourceRoot": "libs/data-extraction/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/data-extraction/tsconfig.lib.json"
+      }
+    },
     "openrouter": {
       "type": "library",
       "root": "libs/openrouter",
