@@ -19,6 +19,15 @@
         "tsConfigPath": "apps/cli/tsconfig.app.json"
       }
     },
+    "orchestrator": {
+      "type": "application",
+      "root": "apps/orchestrator",
+      "entryFile": "main",
+      "sourceRoot": "apps/orchestrator/src",
+      "compilerOptions": {
+        "tsConfigPath": "apps/orchestrator/tsconfig.app.json"
+      }
+    },
     "spec-book-reader": {
       "type": "application",
       "root": "apps/spec-book-reader",
