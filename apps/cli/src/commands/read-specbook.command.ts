@@ -1,7 +1,7 @@
 import { Command, CommandRunner } from 'nest-commander';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue, QueueEvents } from 'bullmq';
-import { ORCHESTRATOR_QUEUE, READ_SPECBOOK_JOB, StateJobPayload } from 'sbr/core';
+import { ORCHESTRATOR_QUEUE, StateJobPayload } from 'sbr/core';
 import { ConfigService } from '@nestjs/config';
 
 const BAR_WIDTH = 30;
@@ -44,7 +44,7 @@ export class ReadSpecbookCommand extends CommandRunner {
     };
 
     console.log(`\n  Procesando: ${pdfUrl}\n`);
-    const job = await this.orchestratorQueue.add(READ_SPECBOOK_JOB, payload);
+    const job = await this.orchestratorQueue.add(ORCHESTRATOR_QUEUE, payload);
 
     let currentStep = '';
     renderStep('Iniciando…', 0);

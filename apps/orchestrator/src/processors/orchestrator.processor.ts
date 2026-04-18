@@ -1,111 +1,74 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
-import { Job } from 'bullmq';
-import { ORCHESTRATOR_QUEUE, READ_SPECBOOK_JOB, StateJobPayload } from 'sbr/core';
-import { spawn } from 'child_process';
-import * as path from 'path';
-
-type PythonEvent = {
-  type: string;
-  percentage?: number;
-  step?: string;
-  message?: string;
-  outputDir?: string;
-  totalPages?: number;
-  jobId?: string;
-};
+import { InjectQueue } from '@nestjs/bullmq';
+import { Job, Queue, QueueEvents } from 'bullmq';
+import { ConfigService } from '@nestjs/config';
+import {
+  ORCHESTRATOR_QUEUE,
+  PDF_TO_MD_QUEUE,
+  LLM_QUEUE,
+  StateJobPayload,
+} from 'sbr/core';
 
 @Processor(ORCHESTRATOR_QUEUE)
 export class OrchestratorProcessor extends WorkerHost {
   private readonly logger = new Logger(OrchestratorProcessor.name);
 
-  async process(job: Job<StateJobPayload>): Promise<any> {
-    if (job.name === READ_SPECBOOK_JOB) {
-      return this.processReadSpecbook(job);
-    }
-    return this.processConvertPdf(job);
+  constructor(
+    private readonly configService: ConfigService,
+    @InjectQueue(PDF_TO_MD_QUEUE) private readonly pdfToMdQueue: Queue,
+    @InjectQueue(LLM_QUEUE) private readonly llmQueue: Queue,
+  ) {
+    super();
   }
 
-  private async processReadSpecbook(job: Job<StateJobPayload>): Promise<any> {
+  async process(job: Job<StateJobPayload>): Promise<any> {
     const { pdfUrl } = job.data.data as { pdfUrl: string };
 
-    const step1Result = await this.runPythonConvert(job, pdfUrl, 'Procesando archivo pdf...');
+    const step1Result = await this.runStep(
+      job,
+      this.pdfToMdQueue,
+      { ...job.data, data: { filePath: pdfUrl } },
+      'Procesando archivo pdf...',
+    );
 
-    // Step 2: Extract data with LLM (pendiente de implementación)
-    // const step2Result = await this.runLlmExtract(job, step1Result.outputDir, 'Extrayendo datos...');
+    // Step 2: LLM extraction (pendiente de implementación)
+    // const step2Result = await this.runStep(
+    //   job,
+    //   this.llmQueue,
+    //   { ...job.data, data: { outputDir: step1Result.outputDir } },
+    //   'Extrayendo datos...',
+    // );
 
     return step1Result;
   }
 
-  private processConvertPdf(job: Job<StateJobPayload>): Promise<any> {
-    const { pdfPath } = job.data.data as { pdfPath: string };
-    return this.runPythonConvert(job, pdfPath, null);
-  }
-
-  private runPythonConvert(
-    job: Job<StateJobPayload>,
-    filePath: string,
-    stepLabel: string | null,
+  private async runStep(
+    parentJob: Job<StateJobPayload>,
+    queue: Queue,
+    payload: StateJobPayload,
+    stepLabel: string,
   ): Promise<any> {
-    const scriptPath =
-      process.env.PDF_PARSER_PATH ??
-      path.resolve(process.cwd(), '..', 'pdf-to-md-parser', 'main.py');
+    const connection = {
+      host: this.configService.get<string>('REDIS_HOST', 'localhost'),
+      port: this.configService.get<number>('REDIS_PORT', 6379),
+    };
 
-    const pythonBin =
-      process.env.PDF_PARSER_PYTHON ??
-      path.resolve(path.dirname(scriptPath), '.venv', 'bin', 'python3');
+    const queueEvents = new QueueEvents(queue.name, { connection });
+    const childJob = await queue.add(queue.name, payload);
 
-    return new Promise((resolve, reject) => {
-      const proc = spawn(pythonBin, [scriptPath, 'convert-pdf-job', filePath]);
-
-      let buffer = '';
-      let settled = false;
-
-      const settle = (fn: () => void) => {
-        if (!settled) {
-          settled = true;
-          fn();
-        }
-      };
-
-      proc.stdout.on('data', (chunk: Buffer) => {
-        buffer += chunk.toString();
-        const lines = buffer.split('\n');
-        buffer = lines.pop() ?? '';
-
-        for (const line of lines) {
-          if (!line.trim()) continue;
-          try {
-            const event = JSON.parse(line) as PythonEvent;
-
-            if (event.type === 'progress') {
-              job
-                .updateProgress({ percentage: event.percentage, step: stepLabel ?? event.step })
-                .catch((e: Error) => this.logger.warn(`updateProgress failed: ${e.message}`));
-            } else if (event.type === 'completed') {
-              settle(() => resolve(event));
-            } else if (event.type === 'error') {
-              settle(() => reject(new Error(event.message)));
-            }
-          } catch {
-            this.logger.warn(`Non-JSON stdout: ${line}`);
-          }
-        }
-      });
-
-      proc.stderr.on('data', (chunk: Buffer) => {
-        this.logger.error(`[python] ${chunk.toString().trim()}`);
-      });
-
-      proc.on('close', (code) => {
-        settle(() => {
-          if (code !== 0) {
-            reject(new Error(`Python process exited with code ${code}`));
-          }
-        });
-      });
-
-      proc.on('error', (err) => settle(() => reject(err)));
+    queueEvents.on('progress', ({ jobId, data }) => {
+      if (jobId !== childJob.id) return;
+      const { percentage } = data as { percentage: number };
+      parentJob
+        .updateProgress({ percentage, step: stepLabel })
+        .catch((e: Error) => this.logger.warn(`updateProgress failed: ${e.message}`));
     });
+
+    try {
+      return await childJob.waitUntilFinished(queueEvents);
+    } finally {
+      await queueEvents.close();
+    }
   }
 }

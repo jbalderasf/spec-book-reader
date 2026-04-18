@@ -1,7 +1,7 @@
 import { Command, CommandRunner } from 'nest-commander';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue, QueueEvents } from 'bullmq';
-import { ORCHESTRATOR_QUEUE, StateJobPayload } from 'sbr/core';
+import { PDF_TO_MD_QUEUE, StateJobPayload } from 'sbr/core';
 import { ConfigService } from '@nestjs/config';
 
 const BAR_WIDTH = 35;
@@ -21,7 +21,7 @@ function renderBar(percentage: number, step: string): void {
 export class ConvertPdfCommand extends CommandRunner {
   constructor(
     private readonly configService: ConfigService,
-    @InjectQueue(ORCHESTRATOR_QUEUE) private readonly orchestratorQueue: Queue,
+    @InjectQueue(PDF_TO_MD_QUEUE) private readonly pdfToMdQueue: Queue,
   ) {
     super();
   }
@@ -34,18 +34,17 @@ export class ConvertPdfCommand extends CommandRunner {
       port: this.configService.get<number>('REDIS_PORT', 6379),
     };
 
-    const queueEvents = new QueueEvents(ORCHESTRATOR_QUEUE, { connection });
+    const queueEvents = new QueueEvents(PDF_TO_MD_QUEUE, { connection });
 
     const payload: StateJobPayload = {
-      sessionId: '123e4567-e89b-12d3-a456-426614174000',
+      sessionId: crypto.randomUUID(),
       channel: 'cli',
-      channelId: '123e4567-e89b-12d3-a456-426614174000',
-      data: { pdfPath },
+      channelId: crypto.randomUUID(),
+      data: { filePath: pdfPath },
     };
 
-    console.log(`\n  Enviando trabajo al worker…`);
-    const job = await this.orchestratorQueue.add(ORCHESTRATOR_QUEUE, payload);
-    console.log(`  Job ID: ${job.id}\n`);
+    console.log(`\n  Convirtiendo PDF…\n`);
+    const job = await this.pdfToMdQueue.add(PDF_TO_MD_QUEUE, payload);
 
     renderBar(0, 'Esperando worker…');
 
@@ -64,13 +63,12 @@ export class ConvertPdfCommand extends CommandRunner {
           const result = JSON.parse(returnvalue) as {
             outputDir?: string;
             totalPages?: number;
-            jobId?: string;
           };
           console.log(`\n  ✓ Conversión completada`);
           if (result.outputDir) console.log(`  Directorio de salida: ${result.outputDir}`);
           if (result.totalPages) console.log(`  Páginas procesadas:   ${result.totalPages}`);
         } catch {
-          console.log(`\n  ✓ Job ${jobId} completado`);
+          console.log(`\n  ✓ Conversión completada`);
         }
 
         void queueEvents.close().then(resolve);
