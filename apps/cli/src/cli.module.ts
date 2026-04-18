@@ -1,9 +1,30 @@
 import { Module } from '@nestjs/common';
 import { TaskCommand } from './commands/task.command';
+import { ConvertPdfCommand } from './commands/convert-pdf.command';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { BullModule } from '@nestjs/bullmq';
+import { ORCHESTRATOR_QUEUE } from 'sbr/core';
 
 @Module({
-  imports: [],
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      envFilePath: '.env',
+    }),
+    BullModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        connection: {
+          host: config.get<string>('REDIS_HOST', 'localhost'),
+          port: config.get<number>('REDIS_PORT', 6379),
+          password: config.get<string>('REDIS_PASSWORD'),
+        },
+      }),
+    }),
+    BullModule.registerQueue({ name: ORCHESTRATOR_QUEUE }),
+  ],
   controllers: [],
-  providers: [TaskCommand],
+  providers: [TaskCommand, ConvertPdfCommand],
 })
-export class CliModule { }
+export class CliModule {}

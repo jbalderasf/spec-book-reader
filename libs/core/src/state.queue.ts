@@ -1,4 +1,4 @@
-export type ChannelType = 'web';
+export type ChannelType = 'web' | 'cli';
 
 export interface StateJobPayload {
   sessionId: string;

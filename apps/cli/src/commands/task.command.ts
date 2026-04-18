@@ -5,6 +5,9 @@ interface CommandOptions {
     force?: boolean;
 }
 
+// Ejemplo de uso: 
+// npx nest start cli -- run task
+
 @Command({
     name: 'run',
     description: 'Ejecuta una tarea específica',
