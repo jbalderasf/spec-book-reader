@@ -2,13 +2,21 @@ import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { Job } from 'bullmq';
 import { LLM_QUEUE, StateJobPayload } from 'sbr/core';
+import { DataExtractionService } from 'sbr/data-extraction';
 
 @Processor(LLM_QUEUE)
 export class LlmProcessor extends WorkerHost {
   private readonly logger = new Logger(LlmProcessor.name);
 
-  async process(_job: Job<StateJobPayload>): Promise<any> {
-    this.logger.log('LLM extraction not yet implemented');
-    return {};
+  constructor(private readonly dataExtractionService: DataExtractionService) {
+    super();
+  }
+
+  async process(job: Job<StateJobPayload>): Promise<any> {
+    return this.dataExtractionService.extract((percentage) => {
+      job
+        .updateProgress({ percentage, step: 'Extrayendo datos...' })
+        .catch((e: Error) => this.logger.warn(`updateProgress failed: ${e.message}`));
+    });
   }
 }

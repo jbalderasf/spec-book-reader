@@ -32,15 +32,15 @@ export class OrchestratorProcessor extends WorkerHost {
       'Procesando archivo pdf...',
     );
 
-    // Step 2: LLM extraction (pendiente de implementación)
-    // const step2Result = await this.runStep(
-    //   job,
-    //   this.llmQueue,
-    //   { ...job.data, data: { outputDir: step1Result.outputDir } },
-    //   'Extrayendo datos...',
-    // );
+    // Step 2: LLM extraction
+    const step2Result = await this.runStep(
+      job,
+      this.llmQueue,
+      { ...job.data, data: { outputDir: step1Result.outputDir } },
+      'Extrayendo datos...',
+    );
 
-    return step1Result;
+    return step2Result;
   }
 
   private async runStep(

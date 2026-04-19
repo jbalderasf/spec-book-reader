@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigService, ConfigModule } from '@nestjs/config';
 import { BullModule } from '@nestjs/bullmq';
 import { ORCHESTRATOR_QUEUE, PDF_TO_MD_QUEUE, LLM_QUEUE } from 'sbr/core';
+import { DataExtractionModule } from 'sbr/data-extraction';
 import { OrchestratorProcessor } from './processors/orchestrator.processor';
 import { PdfToMdProcessor } from './processors/pdf-to-md.processor';
 import { LlmProcessor } from './processors/llm.processor';
@@ -42,6 +43,7 @@ const subQueueOptions = {
     }),
     BullModule.registerQueue({ name: PDF_TO_MD_QUEUE, ...subQueueOptions }),
     BullModule.registerQueue({ name: LLM_QUEUE, ...subQueueOptions }),
+    DataExtractionModule,
   ],
   controllers: [],
   providers: [OrchestratorProcessor, PdfToMdProcessor, LlmProcessor],
