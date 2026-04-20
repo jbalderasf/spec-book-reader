@@ -22,6 +22,12 @@
     "strictBindCallApply": false,
     "noFallthroughCasesInSwitch": false,
     "paths": {
+      "sbr/agent-trace": [
+        "libs/agent-trace/src"
+      ],
+      "sbr/agent-trace/*": [
+        "libs/agent-trace/src/*"
+      ],
       "sbr/core": [
         "libs/core/src"
       ],
@@ -34,17 +40,17 @@
       "sbr/data-extraction/*": [
         "libs/data-extraction/src/*"
       ],
-      "sbr/openrouter": [
-        "libs/openrouter/src"
-      ],
-      "sbr/openrouter/*": [
-        "libs/openrouter/src/*"
-      ],
       "sbr/ollama": [
         "libs/ollama/src"
       ],
       "sbr/ollama/*": [
         "libs/ollama/src/*"
+      ],
+      "sbr/openrouter": [
+        "libs/openrouter/src"
+      ],
+      "sbr/openrouter/*": [
+        "libs/openrouter/src/*"
       ]
     }
   }

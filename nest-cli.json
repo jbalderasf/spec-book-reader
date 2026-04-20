@@ -10,6 +10,15 @@
   "monorepo": true,
   "root": "apps/spec-book-reader",
   "projects": {
+    "agent-trace": {
+      "type": "library",
+      "root": "libs/agent-trace",
+      "entryFile": "index",
+      "sourceRoot": "libs/agent-trace/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/agent-trace/tsconfig.lib.json"
+      }
+    },
     "cli": {
       "type": "application",
       "root": "apps/cli",
@@ -37,15 +46,6 @@
         "tsConfigPath": "libs/data-extraction/tsconfig.lib.json"
       }
     },
-    "openrouter": {
-      "type": "library",
-      "root": "libs/openrouter",
-      "entryFile": "index",
-      "sourceRoot": "libs/openrouter/src",
-      "compilerOptions": {
-        "tsConfigPath": "libs/openrouter/tsconfig.lib.json"
-      }
-    },
     "ollama": {
       "type": "library",
       "root": "libs/ollama",
@@ -53,6 +53,15 @@
       "sourceRoot": "libs/ollama/src",
       "compilerOptions": {
         "tsConfigPath": "libs/ollama/tsconfig.lib.json"
+      }
+    },
+    "openrouter": {
+      "type": "library",
+      "root": "libs/openrouter",
+      "entryFile": "index",
+      "sourceRoot": "libs/openrouter/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/openrouter/tsconfig.lib.json"
       }
     },
     "orchestrator": {

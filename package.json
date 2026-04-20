@@ -81,6 +81,7 @@
       "<rootDir>/libs/"
     ],
     "moduleNameMapper": {
+      "^sbr/agent-trace(|/.*)$": "<rootDir>/libs/agent-trace/src/$1",
       "^sbr/core(|/.*)$": "<rootDir>/libs/core/src/$1",
       "^sbr/data-extraction(|/.*)$": "<rootDir>/libs/data-extraction/src/$1",
       "^sbr/openrouter(|/.*)$": "<rootDir>/libs/openrouter/src/$1"
