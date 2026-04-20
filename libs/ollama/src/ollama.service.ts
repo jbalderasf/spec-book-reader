@@ -6,14 +6,18 @@ import { ModelConfig, ModelProvider } from 'sbr/core';
 
 @Injectable()
 export class OllamaService extends ModelProvider {
-  constructor(private configService: ConfigService) {
+  constructor(
+    private configService: ConfigService,
+    private modelOverride?: string,
+  ) {
     super();
   }
 
   getModel(config?: ModelConfig): BaseChatModel {
     const { temperature = 0.7 } = config || {};
+    const model = this.modelOverride ?? this.configService.get<string>('OLLAMA_MODEL', 'llama3.2');
     return new ChatOllama({
-      model: 'llama3.2',
+      model,
       baseUrl: this.configService.get<string>('OLLAMA_URL'),
       temperature,
     });

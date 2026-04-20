@@ -9,3 +9,5 @@ export abstract class ModelProvider {
 }
 
 export const MODEL_PROVIDER = 'MODEL_PROVIDER';
+export const CALIBRATE_MODEL_PROVIDER = 'CALIBRATE_MODEL_PROVIDER';
+export const EXTRACT_MODEL_PROVIDER = 'EXTRACT_MODEL_PROVIDER';

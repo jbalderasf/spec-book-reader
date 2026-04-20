@@ -1,7 +1,7 @@
 import { Injectable, Logger, Inject } from '@nestjs/common';
 import { HumanMessage, SystemMessage } from '@langchain/core/messages';
 import type { RunnableConfig } from '@langchain/core/runnables';
-import { MODEL_PROVIDER, ModelProvider } from 'sbr/core';
+import { CALIBRATE_MODEL_PROVIDER, ModelProvider } from 'sbr/core';
 import type { AgentTraceCallback } from 'sbr/agent-trace';
 import { CheckpointService } from '../checkpoint.service';
 import type { ExtractionStateType } from '../extraction.state';
@@ -26,7 +26,7 @@ export class CalibrateFormatNode {
   private readonly logger = new Logger(CalibrateFormatNode.name);
 
   constructor(
-    @Inject(MODEL_PROVIDER) private readonly modelProvider: ModelProvider,
+    @Inject(CALIBRATE_MODEL_PROVIDER) private readonly modelProvider: ModelProvider,
     private readonly checkpointService: CheckpointService,
   ) {}
 
