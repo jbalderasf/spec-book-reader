@@ -13,10 +13,19 @@ export class LlmProcessor extends WorkerHost {
   }
 
   async process(job: Job<StateJobPayload>): Promise<any> {
-    return this.dataExtractionService.extract((percentage) => {
-      job
-        .updateProgress({ percentage, step: 'Extrayendo datos...' })
-        .catch((e: Error) => this.logger.warn(`updateProgress failed: ${e.message}`));
-    });
+    const { outputDir, sourceFile } = job.data.data as {
+      outputDir: string;
+      sourceFile?: string;
+    };
+
+    return this.dataExtractionService.extract(
+      outputDir,
+      sourceFile ?? '',
+      (percentage, message) => {
+        job
+          .updateProgress({ percentage, step: message ?? 'Extrayendo datos...' })
+          .catch((e: Error) => this.logger.warn(`updateProgress failed: ${e.message}`));
+      },
+    );
   }
 }

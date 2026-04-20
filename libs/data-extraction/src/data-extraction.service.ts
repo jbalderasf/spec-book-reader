@@ -1,23 +1,92 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
+import * as path from 'path';
+import { CheckpointService } from './agent/checkpoint.service';
+import { ExtractionGraph } from './agent/extraction.graph';
+import type { ExtractionStateType } from './agent/extraction.state';
+import type { ExtractionResult, SpecbookItem } from './agent/types/extraction.types';
 
 @Injectable()
 export class DataExtractionService {
-  extract(onProgress: (percentage: number) => void): Promise<{ success: boolean }> {
-    return new Promise((resolve) => {
-      let percentage = 0;
+  private readonly logger = new Logger(DataExtractionService.name);
 
-      const tick = () => {
-        percentage += 10;
-        onProgress(percentage);
+  constructor(
+    private readonly graph: ExtractionGraph,
+    private readonly checkpointService: CheckpointService,
+  ) {}
 
-        if (percentage >= 100) {
-          resolve({ success: true });
-        } else {
-          setTimeout(tick, 2000);
-        }
+  async extract(
+    jobOutputPath: string,
+    sourceFile: string,
+    onProgress: (percentage: number, message?: string) => void,
+  ): Promise<ExtractionResult> {
+    const checkpointDir = path.join(jobOutputPath, 'extraction');
+    await this.checkpointService.ensureDir(checkpointDir);
+
+    let initialState: Partial<ExtractionStateType>;
+    let isResuming = false;
+
+    const checkpoint = await this.checkpointService.loadCheckpoint(checkpointDir);
+
+    if (checkpoint && checkpoint.currentPageIndex < checkpoint.totalPages) {
+      this.logger.log(
+        `[DataExtractionService] Resuming from page ${checkpoint.currentPageIndex}/${checkpoint.totalPages}`,
+      );
+      isResuming = true;
+
+      const [formatDescriptor, existingItems, existingErrors] = await Promise.all([
+        this.checkpointService.loadFormatDescriptor(checkpointDir),
+        this.checkpointService.loadItems(checkpointDir),
+        this.checkpointService.loadErrors(checkpointDir),
+      ]);
+
+      initialState = {
+        jobOutputPath,
+        sourceFile: checkpoint.sourceFile || sourceFile,
+        isResuming: true,
+        formatDescriptor,
+        currentPageIndex: checkpoint.currentPageIndex,
+        pagesProcessed: checkpoint.pagesProcessed,
+        itemEnProgreso: checkpoint.itemEnProgreso,
+        extractedItems: existingItems,
+        errors: existingErrors,
+        skippedPages: checkpoint.skippedPages,
+        checkpointDir,
       };
+    } else {
+      this.logger.log(`[DataExtractionService] Fresh extraction from "${jobOutputPath}"`);
+      initialState = {
+        jobOutputPath,
+        sourceFile,
+        isResuming: false,
+        checkpointDir,
+      };
+    }
 
-      setTimeout(tick, 2000);
-    });
+    onProgress(0, isResuming ? 'Reanudando extracción...' : 'Iniciando extracción...');
+
+    let finalState: ExtractionStateType;
+    try {
+      finalState = await this.graph.invoke(initialState, {
+        configurable: { onProgress },
+        recursionLimit: 2000,
+      });
+    } catch (e) {
+      this.logger.error(`[DataExtractionService] Graph error: ${(e as Error).message}`);
+      throw e;
+    }
+
+    onProgress(100, 'Extracción completada');
+
+    const allItems: SpecbookItem[] = finalState.extractedItems;
+
+    return {
+      success: true,
+      items: allItems,
+      errors: finalState.errors,
+      totalPages: finalState.totalPages,
+      pagesProcessed: finalState.pagesProcessed,
+      skippedPages: finalState.skippedPages.length,
+      formatDescriptor: finalState.formatDescriptor,
+    };
   }
 }

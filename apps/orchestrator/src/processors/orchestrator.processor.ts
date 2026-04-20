@@ -3,6 +3,7 @@ import { Logger } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Job, Queue, QueueEvents } from 'bullmq';
 import { ConfigService } from '@nestjs/config';
+import * as path from 'path';
 import {
   ORCHESTRATOR_QUEUE,
   PDF_TO_MD_QUEUE,
@@ -23,20 +24,35 @@ export class OrchestratorProcessor extends WorkerHost {
   }
 
   async process(job: Job<StateJobPayload>): Promise<any> {
-    const { pdfUrl } = job.data.data as { pdfUrl: string };
+    const { pdfUrl, resumeJobId } = job.data.data as {
+      pdfUrl?: string;
+      resumeJobId?: string;
+    };
 
-    const step1Result = await this.runStep(
-      job,
-      this.pdfToMdQueue,
-      { ...job.data, data: { filePath: pdfUrl } },
-      'Procesando archivo pdf...',
-    );
+    let outputDir: string;
+    let sourceFile: string | undefined;
 
-    // Step 2: LLM extraction
+    if (resumeJobId) {
+      outputDir = path.resolve(process.cwd(), 'out', resumeJobId);
+      this.logger.log(`[OrchestratorProcessor] Resume mode: outputDir="${outputDir}"`);
+    } else {
+      if (!pdfUrl) throw new Error('pdfUrl is required for fresh extraction');
+
+      const step1Result = await this.runStep(
+        job,
+        this.pdfToMdQueue,
+        { ...job.data, data: { filePath: pdfUrl } },
+        'Procesando archivo pdf...',
+      );
+
+      outputDir = step1Result.outputDir;
+      sourceFile = pdfUrl;
+    }
+
     const step2Result = await this.runStep(
       job,
       this.llmQueue,
-      { ...job.data, data: { outputDir: step1Result.outputDir } },
+      { ...job.data, data: { outputDir, sourceFile } },
       'Extrayendo datos...',
     );
 

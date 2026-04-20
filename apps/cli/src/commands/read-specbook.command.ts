@@ -1,6 +1,8 @@
-import { Command, CommandRunner } from 'nest-commander';
+import { Command, CommandRunner, Option } from 'nest-commander';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue, QueueEvents } from 'bullmq';
+import { existsSync } from 'fs';
+import * as path from 'path';
 import { ORCHESTRATOR_QUEUE, StateJobPayload } from 'sbr/core';
 import { ConfigService } from '@nestjs/config';
 
@@ -13,10 +15,14 @@ function renderStep(step: string, percentage: number): void {
   process.stdout.write(`\r  ${step.padEnd(35)} [${bar}] ${pct}%`);
 }
 
+interface ReadSpecbookOptions {
+  id?: string;
+}
+
 @Command({
   name: 'read-specbook',
   description: 'Lee un libro de especificaciones desde una URL de PDF',
-  arguments: '<pdfUrl>',
+  arguments: '[pdfUrl]',
 })
 export class ReadSpecbookCommand extends CommandRunner {
   constructor(
@@ -26,8 +32,46 @@ export class ReadSpecbookCommand extends CommandRunner {
     super();
   }
 
-  async run(passedParam: string[]): Promise<void> {
-    const pdfUrl = passedParam.join(' ');
+  @Option({
+    flags: '--id <jobId>',
+    description: 'ID de proceso existente a reanudar',
+  })
+  parseId(val: string): string {
+    return val;
+  }
+
+  async run(passedParam: string[], options?: ReadSpecbookOptions): Promise<void> {
+    const pdfUrl = passedParam[0];
+    const resumeId = options?.id;
+
+    let jobData: Record<string, any>;
+    let displayLabel: string;
+
+    if (resumeId) {
+      const outBase = path.resolve(process.cwd(), 'out');
+      const checkpointPath = path.join(outBase, resumeId, 'extraction', 'checkpoint.json');
+
+      if (existsSync(checkpointPath)) {
+        displayLabel = `Reanudando proceso: ${resumeId}`;
+        jobData = { resumeJobId: resumeId };
+      } else if (pdfUrl) {
+        console.log(`\n  No existe checkpoint para "${resumeId}". Iniciando proceso nuevo.\n`);
+        displayLabel = `Procesando: ${pdfUrl}`;
+        jobData = { pdfUrl };
+      } else {
+        console.error(
+          `\n  ✗ No existe checkpoint para el ID "${resumeId}". Proporciona también el archivo PDF.\n`,
+        );
+        return;
+      }
+    } else if (pdfUrl) {
+      displayLabel = `Procesando: ${pdfUrl}`;
+      jobData = { pdfUrl };
+    } else {
+      console.error('\n  ✗ Proporciona el archivo PDF o un ID de proceso con --id\n');
+      process.exitCode = 1;
+      return;
+    }
 
     const connection = {
       host: this.configService.get<string>('REDIS_HOST', 'localhost'),
@@ -40,10 +84,10 @@ export class ReadSpecbookCommand extends CommandRunner {
       sessionId: crypto.randomUUID(),
       channel: 'cli',
       channelId: crypto.randomUUID(),
-      data: { pdfUrl },
+      data: jobData,
     };
 
-    console.log(`\n  Procesando: ${pdfUrl}\n`);
+    console.log(`\n  ${displayLabel}\n`);
     const job = await this.orchestratorQueue.add(ORCHESTRATOR_QUEUE, payload);
 
     let currentStep = '';
@@ -69,10 +113,18 @@ export class ReadSpecbookCommand extends CommandRunner {
           const result = JSON.parse(returnvalue) as {
             outputDir?: string;
             totalPages?: number;
+            items?: unknown[];
+            pagesProcessed?: number;
+            skippedPages?: number;
           };
           console.log(`\n  ✓ Procesamiento completado`);
-          if (result.outputDir) console.log(`  Directorio: ${result.outputDir}`);
-          if (result.totalPages) console.log(`  Páginas:    ${result.totalPages}`);
+          if (result.outputDir) console.log(`  Directorio:  ${result.outputDir}`);
+          if (result.totalPages) console.log(`  Páginas:     ${result.totalPages}`);
+          if (result.items !== undefined) console.log(`  Items:       ${result.items.length}`);
+          if (result.pagesProcessed !== undefined)
+            console.log(`  Procesadas:  ${result.pagesProcessed}`);
+          if (result.skippedPages !== undefined)
+            console.log(`  Omitidas:    ${result.skippedPages}`);
         } catch {
           console.log(`\n  ✓ Procesamiento completado`);
         }
