@@ -1,6 +1,7 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { Job } from 'bullmq';
+import { ConfigService } from '@nestjs/config';
 import { PDF_TO_MD_QUEUE, StateJobPayload } from 'sbr/core';
 import { spawn } from 'child_process';
 import * as path from 'path';
@@ -18,6 +19,10 @@ type PythonEvent = {
 export class PdfToMdProcessor extends WorkerHost {
   private readonly logger = new Logger(PdfToMdProcessor.name);
 
+  constructor(private readonly configService: ConfigService) {
+    super();
+  }
+
   async process(job: Job<StateJobPayload>): Promise<any> {
     const { filePath } = job.data.data as { filePath: string };
 
@@ -29,8 +34,12 @@ export class PdfToMdProcessor extends WorkerHost {
       process.env.PDF_PARSER_PYTHON ??
       path.resolve(path.dirname(scriptPath), '.venv', 'bin', 'python3');
 
-    return new Promise((resolve, reject) => {
-      const proc = spawn(pythonBin, [scriptPath, 'convert-pdf-job', filePath]);
+    const outPath = this.configService.get<string>('OUT_PATH', 'out');
+
+    const result = await new Promise<PythonEvent>((resolve, reject) => {
+      const proc = spawn(pythonBin, [scriptPath, 'convert-pdf-job', filePath], {
+        env: { ...process.env, OUT_PATH: outPath },
+      });
 
       let buffer = '';
       let settled = false;
@@ -81,5 +90,7 @@ export class PdfToMdProcessor extends WorkerHost {
 
       proc.on('error', (err) => settle(() => reject(err)));
     });
+
+    return result;
   }
 }

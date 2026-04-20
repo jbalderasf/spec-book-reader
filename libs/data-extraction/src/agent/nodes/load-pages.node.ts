@@ -9,7 +9,7 @@ export class LoadPagesNode {
   private readonly logger = new Logger(LoadPagesNode.name);
 
   async node(state: ExtractionStateType): Promise<Partial<ExtractionStateType>> {
-    const dir = state.jobOutputPath;
+    const dir = path.join(state.jobOutputPath, 'pages');
     let entries: string[];
 
     try {
@@ -19,7 +19,7 @@ export class LoadPagesNode {
     }
 
     const pageFiles = entries
-      .filter((f) => /^pagina_\d+\.md$/i.test(f))
+      .filter((f) => /^page_\d+\.md$/i.test(f))
       .sort((a, b) => {
         const na = parseInt(a.match(/\d+/)?.[0] ?? '0', 10);
         const nb = parseInt(b.match(/\d+/)?.[0] ?? '0', 10);
@@ -27,7 +27,7 @@ export class LoadPagesNode {
       });
 
     if (pageFiles.length === 0) {
-      throw new Error(`[LoadPagesNode] No pagina_N.md files found in "${dir}"`);
+      throw new Error(`[LoadPagesNode] No page_N.md files found in "${dir}"`);
     }
 
     const pages: PageContent[] = [];

@@ -22,7 +22,11 @@ export class DataExtractionService {
     onProgress: (percentage: number, message?: string) => void,
   ): Promise<ExtractionResult> {
     const checkpointDir = path.join(jobOutputPath, 'extraction');
-    await this.checkpointService.ensureDir(checkpointDir);
+    const logsDir = path.join(jobOutputPath, 'logs');
+    await Promise.all([
+      this.checkpointService.ensureDir(checkpointDir),
+      this.checkpointService.ensureDir(logsDir),
+    ]);
 
     let initialState: Partial<ExtractionStateType>;
     let isResuming = false;
@@ -69,7 +73,7 @@ export class DataExtractionService {
     const { run, callback } = await this.traceFactory.openRun({
       agentId: 'data-extraction',
       threadId: path.basename(jobOutputPath),
-      logPath: path.join(checkpointDir, 'agent-trace.log'),
+      logPath: path.join(logsDir, 'agent-trace.log'),
     });
 
     let finalState: ExtractionStateType;

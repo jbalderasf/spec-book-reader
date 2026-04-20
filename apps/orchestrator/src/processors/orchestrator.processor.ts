@@ -33,7 +33,7 @@ export class OrchestratorProcessor extends WorkerHost {
     let sourceFile: string | undefined;
 
     if (resumeJobId) {
-      outputDir = path.resolve(process.cwd(), 'out', resumeJobId);
+      outputDir = path.resolve(process.cwd(), this.configService.get('OUT_PATH', 'out'), resumeJobId);
       this.logger.log(`[OrchestratorProcessor] Resume mode: outputDir="${outputDir}"`);
     } else {
       if (!pdfUrl) throw new Error('pdfUrl is required for fresh extraction');

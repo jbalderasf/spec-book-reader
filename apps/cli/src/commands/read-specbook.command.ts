@@ -48,7 +48,7 @@ export class ReadSpecbookCommand extends CommandRunner {
     let displayLabel: string;
 
     if (resumeId) {
-      const outBase = path.resolve(process.cwd(), 'out');
+      const outBase = path.resolve(process.cwd(), this.configService.get('OUT_PATH', 'out'));
       const checkpointPath = path.join(outBase, resumeId, 'extraction', 'checkpoint.json');
 
       if (existsSync(checkpointPath)) {
