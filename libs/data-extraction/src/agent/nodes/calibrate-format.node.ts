@@ -1,7 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Inject } from '@nestjs/common';
 import { HumanMessage, SystemMessage } from '@langchain/core/messages';
 import type { RunnableConfig } from '@langchain/core/runnables';
-import { OpenrouterService } from 'sbr/openrouter';
+import { MODEL_PROVIDER, ModelProvider } from 'sbr/core';
 import { CheckpointService } from '../checkpoint.service';
 import type { ExtractionStateType } from '../extraction.state';
 import {
@@ -25,7 +25,7 @@ export class CalibrateFormatNode {
   private readonly logger = new Logger(CalibrateFormatNode.name);
 
   constructor(
-    private readonly openrouterService: OpenrouterService,
+    @Inject(MODEL_PROVIDER) private readonly modelProvider: ModelProvider,
     private readonly checkpointService: CheckpointService,
   ) {}
 
@@ -38,7 +38,7 @@ export class CalibrateFormatNode {
       .map((p) => p.cleanText)
       .filter((t) => t.trim().length > 0);
 
-    const model = this.openrouterService.getModel({ temperature: 0 });
+    const model = this.modelProvider.getModel({ temperature: 0 });
     const userMessage = buildCalibrationUserMessage(samplePages);
 
     let formatDescriptor: FormatDescriptor;

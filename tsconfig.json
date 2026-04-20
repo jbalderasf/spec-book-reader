@@ -39,6 +39,12 @@
       ],
       "sbr/openrouter/*": [
         "libs/openrouter/src/*"
+      ],
+      "sbr/ollama": [
+        "libs/ollama/src"
+      ],
+      "sbr/ollama/*": [
+        "libs/ollama/src/*"
       ]
     }
   }

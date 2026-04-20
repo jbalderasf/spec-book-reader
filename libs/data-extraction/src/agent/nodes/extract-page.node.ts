@@ -1,7 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Inject } from '@nestjs/common';
 import { HumanMessage, SystemMessage } from '@langchain/core/messages';
 import type { RunnableConfig } from '@langchain/core/runnables';
-import { OpenrouterService } from 'sbr/openrouter';
+import { MODEL_PROVIDER, ModelProvider } from 'sbr/core';
 import { CheckpointService } from '../checkpoint.service';
 import type { ExtractionStateType } from '../extraction.state';
 import {
@@ -28,7 +28,7 @@ export class ExtractPageNode {
   private readonly logger = new Logger(ExtractPageNode.name);
 
   constructor(
-    private readonly openrouterService: OpenrouterService,
+    @Inject(MODEL_PROVIDER) private readonly modelProvider: ModelProvider,
     private readonly checkpointService: CheckpointService,
   ) {}
 
@@ -59,7 +59,7 @@ export class ExtractPageNode {
       state.sourceFile,
     );
 
-    const model = this.openrouterService.getModel({ temperature: 0 });
+    const model = this.modelProvider.getModel({ temperature: 0 });
     let llmOutput: LLMPageOutput | null = null;
     let parseError: string | null = null;
 
