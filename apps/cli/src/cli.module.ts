@@ -2,9 +2,17 @@ import { Module } from '@nestjs/common';
 import { TaskCommand } from './commands/task.command';
 import { ConvertPdfCommand } from './commands/convert-pdf.command';
 import { ReadSpecbookCommand } from './commands/read-specbook.command';
+import {
+  JobsCommand,
+  JobsListCommand,
+  JobsPauseCommand,
+  JobsResumeCommand,
+  JobsCancelCommand,
+  JobsDrainCommand,
+} from './commands/jobs.command';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { BullModule } from '@nestjs/bullmq';
-import { ORCHESTRATOR_QUEUE, PDF_TO_MD_QUEUE } from 'sbr/core';
+import { ORCHESTRATOR_QUEUE, PDF_TO_MD_QUEUE, LLM_QUEUE } from 'sbr/core';
 
 @Module({
   imports: [
@@ -25,8 +33,19 @@ import { ORCHESTRATOR_QUEUE, PDF_TO_MD_QUEUE } from 'sbr/core';
     }),
     BullModule.registerQueue({ name: ORCHESTRATOR_QUEUE }),
     BullModule.registerQueue({ name: PDF_TO_MD_QUEUE }),
+    BullModule.registerQueue({ name: LLM_QUEUE }),
   ],
   controllers: [],
-  providers: [TaskCommand, ConvertPdfCommand, ReadSpecbookCommand],
+  providers: [
+    TaskCommand,
+    ConvertPdfCommand,
+    ReadSpecbookCommand,
+    JobsCommand,
+    JobsListCommand,
+    JobsPauseCommand,
+    JobsResumeCommand,
+    JobsCancelCommand,
+    JobsDrainCommand,
+  ],
 })
 export class CliModule {}
