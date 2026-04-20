@@ -2,6 +2,7 @@ import { Injectable, Logger, Inject } from '@nestjs/common';
 import { HumanMessage, SystemMessage } from '@langchain/core/messages';
 import type { RunnableConfig } from '@langchain/core/runnables';
 import { MODEL_PROVIDER, ModelProvider } from 'sbr/core';
+import type { AgentTraceCallback } from 'sbr/agent-trace';
 import { CheckpointService } from '../checkpoint.service';
 import type { ExtractionStateType } from '../extraction.state';
 import {
@@ -31,7 +32,7 @@ export class CalibrateFormatNode {
 
   async node(
     state: ExtractionStateType,
-    _config?: RunnableConfig,
+    config?: RunnableConfig,
   ): Promise<Partial<ExtractionStateType>> {
     const samplePages = state.pages
       .slice(0, CALIBRATION_PAGES)
@@ -40,14 +41,16 @@ export class CalibrateFormatNode {
 
     const model = this.modelProvider.getModel({ temperature: 0 });
     const userMessage = buildCalibrationUserMessage(samplePages);
+    const traceCallback = config?.configurable?.traceCallback as AgentTraceCallback | undefined;
+    const invokeOptions = traceCallback ? { callbacks: [traceCallback], runName: 'calibrate-format' } : {};
 
     let formatDescriptor: FormatDescriptor;
 
     try {
-      const response = await model.invoke([
-        new SystemMessage(CALIBRATION_SYSTEM_PROMPT),
-        new HumanMessage(userMessage),
-      ]);
+      const response = await model.invoke(
+        [new SystemMessage(CALIBRATION_SYSTEM_PROMPT), new HumanMessage(userMessage)],
+        invokeOptions,
+      );
 
       const content =
         typeof response.content === 'string' ? response.content : JSON.stringify(response.content);

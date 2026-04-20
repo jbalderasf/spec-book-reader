@@ -2,6 +2,7 @@ import { Injectable, Logger, Inject } from '@nestjs/common';
 import { HumanMessage, SystemMessage } from '@langchain/core/messages';
 import type { RunnableConfig } from '@langchain/core/runnables';
 import { MODEL_PROVIDER, ModelProvider } from 'sbr/core';
+import type { AgentTraceCallback } from 'sbr/agent-trace';
 import { CheckpointService } from '../checkpoint.service';
 import type { ExtractionStateType } from '../extraction.state';
 import {
@@ -39,6 +40,8 @@ export class ExtractPageNode {
     const onProgress = config?.configurable?.onProgress as
       | ((p: number, msg?: string) => void)
       | undefined;
+    const traceCallback = config?.configurable?.traceCallback as AgentTraceCallback | undefined;
+    const invokeOptions = traceCallback ? { callbacks: [traceCallback], runName: 'extract-page' } : {};
 
     const page = state.pages[state.currentPageIndex];
     const pageNumber = page.pageIndex;
@@ -65,10 +68,10 @@ export class ExtractPageNode {
 
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const response = await model.invoke([
-          new SystemMessage(systemPrompt),
-          new HumanMessage(userMessage),
-        ]);
+        const response = await model.invoke(
+          [new SystemMessage(systemPrompt), new HumanMessage(userMessage)],
+          invokeOptions,
+        );
         const content =
           typeof response.content === 'string'
             ? response.content
@@ -94,10 +97,9 @@ export class ExtractPageNode {
       const cls = llmOutput.pageClassification;
 
       if (cls === 'noise' || cls === 'toc' || cls === 'drawing') {
-        // LLM also says noise — agree
+        // LLM confirms noise — skip
       } else {
         if (cls === 'item_start' && state.itemEnProgreso && state.itemEnProgreso.pages?.length) {
-          // Flush previous item before starting new one
           newItems.push(state.itemEnProgreso as SpecbookItem);
         }
 

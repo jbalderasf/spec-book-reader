@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { OpenrouterModule, OpenrouterService } from 'sbr/openrouter';
 import { OllamaModule, OllamaService } from 'sbr/ollama';
 import { MODEL_PROVIDER, ModelProvider } from 'sbr/core';
+import { AgentTraceModule } from 'sbr/agent-trace';
 import { CheckpointService } from './agent/checkpoint.service';
 import { ExtractionGraph } from './agent/extraction.graph';
 import { CalibrateFormatNode } from './agent/nodes/calibrate-format.node';
@@ -14,7 +15,7 @@ import { PreprocessPageNode } from './agent/nodes/preprocess-page.node';
 import { DataExtractionService } from './data-extraction.service';
 
 @Module({
-  imports: [ConfigModule, OpenrouterModule, OllamaModule],
+  imports: [ConfigModule, OpenrouterModule, OllamaModule, AgentTraceModule],
   providers: [
     {
       provide: MODEL_PROVIDER,

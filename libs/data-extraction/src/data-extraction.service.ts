@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as path from 'path';
+import { AgentTraceCallbackFactory } from 'sbr/agent-trace';
 import { CheckpointService } from './agent/checkpoint.service';
 import { ExtractionGraph } from './agent/extraction.graph';
 import type { ExtractionStateType } from './agent/extraction.state';
@@ -12,6 +13,7 @@ export class DataExtractionService {
   constructor(
     private readonly graph: ExtractionGraph,
     private readonly checkpointService: CheckpointService,
+    private readonly traceFactory: AgentTraceCallbackFactory,
   ) {}
 
   async extract(
@@ -64,15 +66,23 @@ export class DataExtractionService {
 
     onProgress(0, isResuming ? 'Reanudando extracción...' : 'Iniciando extracción...');
 
+    const { run, callback } = await this.traceFactory.openRun({
+      agentId: 'data-extraction',
+      threadId: path.basename(jobOutputPath),
+      logPath: path.join(checkpointDir, 'agent-trace.log'),
+    });
+
     let finalState: ExtractionStateType;
     try {
       finalState = await this.graph.invoke(initialState, {
-        configurable: { onProgress },
+        configurable: { onProgress, traceCallback: callback },
         recursionLimit: 2000,
       });
     } catch (e) {
       this.logger.error(`[DataExtractionService] Graph error: ${(e as Error).message}`);
       throw e;
+    } finally {
+      await this.traceFactory.closeRun(run.id);
     }
 
     onProgress(100, 'Extracción completada');

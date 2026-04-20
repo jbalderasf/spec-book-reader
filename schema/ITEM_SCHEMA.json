@@ -1,0 +1,203 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "specbook-item",
+  "title": "Specbook Item",
+  "description": "A single FF&E specification item extracted from a specbook PDF",
+  "type": "object",
+  "required": ["itemId", "itemName", "projectName", "projectNumber", "pages", "specType"],
+  "properties": {
+    "itemId": {
+      "type": "string",
+      "description": "Unique item identifier within the specbook (e.g. BF-101-BF, 10-202)",
+      "examples": ["BF-101-BF", "BF-101.1-BF", "10-202", "10-202.02"]
+    },
+    "itemName": {
+      "type": "string",
+      "description": "Human-readable item name (e.g. TOILET, King Headboard)"
+    },
+    "specType": {
+      "type": "string",
+      "enum": ["fixture", "fabric", "casegood", "lighting", "drapery", "seating", "mirror", "miscellaneous"],
+      "description": "Category of spec item"
+    },
+    "projectName": {
+      "type": "string",
+      "description": "Name of the hotel / property project"
+    },
+    "projectNumber": {
+      "type": "string",
+      "description": "Numeric project ID assigned by the design firm"
+    },
+    "areaName": {
+      "type": ["string", "null"],
+      "description": "Room area or zone where item is placed (e.g. BATHROOM FIXTURES)"
+    },
+    "issueDate": {
+      "type": ["string", "null"],
+      "format": "date",
+      "description": "Date the spec was first issued (ISO 8601)"
+    },
+    "status": {
+      "type": ["string", "null"],
+      "enum": ["Issued", "Revised", "In Progress", null],
+      "description": "Current lifecycle status of the spec"
+    },
+    "statusDate": {
+      "type": ["string", "null"],
+      "format": "date",
+      "description": "Date of last status change"
+    },
+    "revisions": {
+      "type": ["string", "null"],
+      "description": "Revision notes if applicable"
+    },
+    "preparedBy": {
+      "type": ["string", "null"],
+      "description": "Designer initials or name who prepared the spec"
+    },
+    "designFirm": {
+      "type": ["string", "null"],
+      "description": "Interior design firm name"
+    },
+    "itemQuantity": {
+      "type": ["string", "null"],
+      "description": "Quantity + unit (e.g. 5 ea, 1 ea, 0 LOT)"
+    },
+    "itemQuantityLocations": {
+      "type": ["object", "null"],
+      "description": "Breakdown of quantity per room type (Champalimaud format)",
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "examples": [{ "KING": 1, "QUEEN": 0 }]
+    },
+    "scheduleCategory": {
+      "type": ["string", "null"],
+      "description": "Category from the schedule/TOC (Wimberly format: Casegoods, Drapery, Fabric, Lighting, etc.)"
+    },
+    "manufacturer": {
+      "$ref": "#/definitions/contact",
+      "description": "Manufacturer contact info"
+    },
+    "source": {
+      "$ref": "#/definitions/contact",
+      "description": "Purchasing source / distributor contact info (may be same as manufacturer)"
+    },
+    "modelNumber": {
+      "type": ["string", "null"],
+      "description": "Manufacturer model number"
+    },
+    "modelName": {
+      "type": ["string", "null"],
+      "description": "Manufacturer model name"
+    },
+    "description": {
+      "type": ["string", "null"],
+      "description": "Technical product description, construction notes, or specification narrative"
+    },
+    "dimensions": {
+      "type": ["string", "null"],
+      "description": "Physical dimensions (e.g. 17.5\" W. X 28\" D. X 28-5/8\" H.)"
+    },
+    "colorFinish": {
+      "type": ["string", "null"],
+      "description": "Color and/or finish specification"
+    },
+    "notes": {
+      "type": ["string", "null"],
+      "description": "Additional notes from the designer"
+    },
+    "codes": {
+      "type": ["string", "null"],
+      "description": "Compliance codes (e.g. ADA; ASME A112.19.2/CSA B45.1; EPA WATERSENSE)"
+    },
+    "references": {
+      "type": "array",
+      "description": "Cross-references to related item IDs",
+      "items": {
+        "type": "object",
+        "properties": {
+          "itemId": { "type": "string" },
+          "modelNumber": { "type": ["string", "null"] },
+          "label": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "requiredApprovals": {
+      "type": "array",
+      "description": "Checklist of items required before fabrication approval",
+      "items": {
+        "type": "string"
+      },
+      "examples": [["Seaming Diagram", "Strike-Off", "Finish Sample", "Cutting", "Shop Dwgs", "Prototype", "Flame Certificate"]]
+    },
+    "instructions": {
+      "type": "array",
+      "description": "List of instruction/requirement strings for the manufacturer/purchasing agent",
+      "items": { "type": "string" }
+    },
+    "fabric": {
+      "$ref": "#/definitions/fabricSpec",
+      "description": "Fabric-specific fields (only present when specType = fabric)"
+    },
+    "casegood": {
+      "$ref": "#/definitions/casegoodSpec",
+      "description": "Casegood-specific fields (only present when specType = casegood)"
+    },
+    "pages": {
+      "type": "array",
+      "description": "Source page numbers from the PDF that make up this item",
+      "items": { "type": "integer" },
+      "minItems": 1,
+      "examples": [[1, 2], [3, 4, 5]]
+    },
+    "sourceFile": {
+      "type": ["string", "null"],
+      "description": "Original PDF filename"
+    }
+  },
+  "definitions": {
+    "contact": {
+      "type": ["object", "null"],
+      "properties": {
+        "name": { "type": ["string", "null"] },
+        "address": { "type": ["string", "null"] },
+        "phone": { "type": ["string", "null"] },
+        "fax": { "type": ["string", "null"] },
+        "contact": { "type": ["string", "null"] },
+        "email": { "type": ["string", "null"] },
+        "web": { "type": ["string", "null"] }
+      }
+    },
+    "fabricSpec": {
+      "type": "object",
+      "properties": {
+        "patternNumber": { "type": ["string", "null"] },
+        "patternName": { "type": ["string", "null"] },
+        "color": { "type": ["string", "null"] },
+        "width": { "type": ["string", "null"] },
+        "repeat": { "type": ["string", "null"] },
+        "content": { "type": ["string", "null"], "description": "Material composition (e.g. 88% COTTON, 12% PA)" },
+        "durability": { "type": ["string", "null"], "description": "Abrasion rubs rating or TBC" },
+        "groundcloth": { "type": ["string", "null"] },
+        "railroad": { "type": ["string", "null"], "description": "YES / NO" },
+        "fireRating": { "type": ["string", "null"] },
+        "backing": { "type": ["string", "null"] },
+        "finish": { "type": ["string", "null"] },
+        "soilStainTreatment": { "type": ["string", "null"] },
+        "totalQty": { "type": ["string", "null"], "description": "Total yards required" },
+        "areaQty": { "type": ["string", "null"] },
+        "bulkQty": { "type": ["string", "null"] }
+      }
+    },
+    "casegoodSpec": {
+      "type": "object",
+      "properties": {
+        "finish": { "type": ["string", "null"] },
+        "edgeDetail": { "type": ["string", "null"] },
+        "baseMaterialFinish": { "type": ["string", "null"] },
+        "comColDetails": { "type": ["string", "null"], "description": "Customer's Own Material / Customer's Own Leather details" }
+      }
+    }
+  }
+}
