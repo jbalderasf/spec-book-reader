@@ -24,7 +24,7 @@ export class PdfToMdProcessor extends WorkerHost {
   }
 
   async process(job: Job<StateJobPayload>): Promise<any> {
-    const { filePath } = job.data.data as { filePath: string };
+    const { filePath, jobId } = job.data.data as { filePath: string; jobId?: string };
 
     const scriptPath =
       process.env.PDF_PARSER_PATH ??
@@ -37,7 +37,10 @@ export class PdfToMdProcessor extends WorkerHost {
     const outPath = this.configService.get<string>('OUT_PATH', 'out');
 
     const result = await new Promise<PythonEvent>((resolve, reject) => {
-      const proc = spawn(pythonBin, [scriptPath, 'convert-pdf-job', filePath], {
+      const args = [scriptPath, 'convert-pdf-job', filePath];
+      if (jobId) args.push('--id', jobId);
+
+      const proc = spawn(pythonBin, args, {
         env: { ...process.env, OUT_PATH: outPath },
       });
 

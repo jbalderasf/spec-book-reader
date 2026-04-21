@@ -4,6 +4,7 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Job, Queue, QueueEvents } from 'bullmq';
 import { ConfigService } from '@nestjs/config';
 import * as path from 'path';
+import { randomUUID } from 'crypto';
 import {
   ORCHESTRATOR_QUEUE,
   PDF_TO_MD_QUEUE,
@@ -38,10 +39,13 @@ export class OrchestratorProcessor extends WorkerHost {
     } else {
       if (!pdfUrl) throw new Error('pdfUrl is required for fresh extraction');
 
+      const jobId = randomUUID();
+      this.logger.log(`[OrchestratorProcessor] Fresh extraction: jobId="${jobId}"`);
+
       const step1Result = await this.runStep(
         job,
         this.pdfToMdQueue,
-        { ...job.data, data: { filePath: pdfUrl } },
+        { ...job.data, data: { filePath: pdfUrl, jobId } },
         'Procesando archivo pdf...',
       );
 
