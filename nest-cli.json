@@ -73,6 +73,15 @@
         "tsConfigPath": "apps/orchestrator/tsconfig.app.json"
       }
     },
+    "process-monitor": {
+      "type": "library",
+      "root": "libs/process-monitor",
+      "entryFile": "index",
+      "sourceRoot": "libs/process-monitor/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/process-monitor/tsconfig.lib.json"
+      }
+    },
     "spec-book-reader": {
       "type": "application",
       "root": "apps/spec-book-reader",

@@ -51,6 +51,12 @@
       ],
       "sbr/openrouter/*": [
         "libs/openrouter/src/*"
+      ],
+      "sbr/process-monitor": [
+        "libs/process-monitor/src"
+      ],
+      "sbr/process-monitor/*": [
+        "libs/process-monitor/src/*"
       ]
     }
   }
