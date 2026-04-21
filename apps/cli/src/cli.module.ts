@@ -10,9 +10,18 @@ import {
   JobsCancelCommand,
   JobsDrainCommand,
 } from './commands/jobs.command';
+import {
+  ProcessCommand,
+  ProcessListCommand,
+  ProcessStatusCommand,
+  ProcessPauseCommand,
+  ProcessResumeCommand,
+  ProcessCancelCommand,
+} from './commands/process.command';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { BullModule } from '@nestjs/bullmq';
 import { ORCHESTRATOR_QUEUE, PDF_TO_MD_QUEUE, LLM_QUEUE } from 'sbr/core';
+import { ProcessMonitorModule } from 'sbr/process-monitor';
 
 @Module({
   imports: [
@@ -34,6 +43,7 @@ import { ORCHESTRATOR_QUEUE, PDF_TO_MD_QUEUE, LLM_QUEUE } from 'sbr/core';
     BullModule.registerQueue({ name: ORCHESTRATOR_QUEUE }),
     BullModule.registerQueue({ name: PDF_TO_MD_QUEUE }),
     BullModule.registerQueue({ name: LLM_QUEUE }),
+    ProcessMonitorModule,
   ],
   controllers: [],
   providers: [
@@ -46,6 +56,12 @@ import { ORCHESTRATOR_QUEUE, PDF_TO_MD_QUEUE, LLM_QUEUE } from 'sbr/core';
     JobsResumeCommand,
     JobsCancelCommand,
     JobsDrainCommand,
+    ProcessCommand,
+    ProcessListCommand,
+    ProcessStatusCommand,
+    ProcessPauseCommand,
+    ProcessResumeCommand,
+    ProcessCancelCommand,
   ],
 })
 export class CliModule {}

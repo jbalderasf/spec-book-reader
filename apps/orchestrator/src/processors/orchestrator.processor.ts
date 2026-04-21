@@ -11,6 +11,7 @@ import {
   LLM_QUEUE,
   StateJobPayload,
 } from 'sbr/core';
+import { ProcessMonitorService } from 'sbr/process-monitor';
 
 @Processor(ORCHESTRATOR_QUEUE)
 export class OrchestratorProcessor extends WorkerHost {
@@ -18,6 +19,7 @@ export class OrchestratorProcessor extends WorkerHost {
 
   constructor(
     private readonly configService: ConfigService,
+    private readonly processMonitor: ProcessMonitorService,
     @InjectQueue(PDF_TO_MD_QUEUE) private readonly pdfToMdQueue: Queue,
     @InjectQueue(LLM_QUEUE) private readonly llmQueue: Queue,
   ) {
@@ -25,42 +27,122 @@ export class OrchestratorProcessor extends WorkerHost {
   }
 
   async process(job: Job<StateJobPayload>): Promise<any> {
-    const { pdfUrl, resumeJobId } = job.data.data as {
+    const { pdfUrl, resumeJobId, overrideJobId } = job.data.data as {
       pdfUrl?: string;
       resumeJobId?: string;
+      overrideJobId?: string;
     };
 
+    let processId: string;
     let outputDir: string;
     let sourceFile: string | undefined;
 
     if (resumeJobId) {
-      outputDir = path.resolve(process.cwd(), this.configService.get('OUT_PATH', 'out'), resumeJobId);
-      this.logger.log(`[OrchestratorProcessor] Resume mode: outputDir="${outputDir}"`);
+      processId = resumeJobId;
+      outputDir = path.resolve(
+        process.cwd(),
+        this.configService.get('OUT_PATH', 'out'),
+        processId,
+      );
+      this.logger.log(`[OrchestratorProcessor] Resume mode: processId="${processId}"`);
+
+      await this.processMonitor
+        .update(processId, { status: 'running', orchestratorJobId: job.id! })
+        .catch((e: Error) => this.logger.warn(`processMonitor.update failed: ${e.message}`));
     } else {
       if (!pdfUrl) throw new Error('pdfUrl is required for fresh extraction');
 
-      const jobId = randomUUID();
-      this.logger.log(`[OrchestratorProcessor] Fresh extraction: jobId="${jobId}"`);
+      processId = overrideJobId ?? randomUUID();
+      this.logger.log(`[OrchestratorProcessor] Fresh extraction: processId="${processId}"`);
 
-      const step1Result = await this.runStep(
-        job,
-        this.pdfToMdQueue,
-        { ...job.data, data: { filePath: pdfUrl, jobId } },
-        'Procesando archivo pdf...',
-      );
+      await this.processMonitor
+        .save({
+          processId,
+          orchestratorJobId: job.id!,
+          status: 'running',
+          currentStep: null,
+          currentJobId: null,
+          currentQueue: null,
+          pdfUrl,
+          sessionId: job.data.sessionId,
+          channel: job.data.channel,
+          channelId: job.data.channelId,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        })
+        .catch((e: Error) => this.logger.warn(`processMonitor.save failed: ${e.message}`));
 
-      outputDir = step1Result.outputDir;
-      sourceFile = pdfUrl;
+      try {
+        const step1Result = await this.runStep(
+          job,
+          this.pdfToMdQueue,
+          { ...job.data, data: { filePath: pdfUrl, jobId: processId } },
+          'Procesando archivo pdf...',
+          async (childJobId) => {
+            await this.processMonitor
+              .update(processId, {
+                currentStep: 'pdf-to-md',
+                currentJobId: childJobId,
+                currentQueue: PDF_TO_MD_QUEUE,
+              })
+              .catch((e: Error) => this.logger.warn(`processMonitor.update failed: ${e.message}`));
+          },
+        );
+
+        outputDir = step1Result.outputDir;
+        sourceFile = pdfUrl;
+
+        await this.processMonitor
+          .update(processId, { outputDir, currentJobId: null, currentQueue: null })
+          .catch((e: Error) => this.logger.warn(`processMonitor.update failed: ${e.message}`));
+      } catch (err) {
+        await this.processMonitor
+          .update(processId, {
+            status: 'failed',
+            error: err instanceof Error ? err.message : String(err),
+          })
+          .catch(() => {});
+        throw err;
+      }
     }
 
-    const step2Result = await this.runStep(
-      job,
-      this.llmQueue,
-      { ...job.data, data: { outputDir, sourceFile } },
-      'Extrayendo datos...',
-    );
+    try {
+      const step2Result = await this.runStep(
+        job,
+        this.llmQueue,
+        { ...job.data, data: { outputDir, sourceFile } },
+        'Extrayendo datos...',
+        async (childJobId) => {
+          await this.processMonitor
+            .update(processId, {
+              currentStep: 'llm',
+              currentJobId: childJobId,
+              currentQueue: LLM_QUEUE,
+              outputDir,
+            })
+            .catch((e: Error) => this.logger.warn(`processMonitor.update failed: ${e.message}`));
+        },
+      );
 
-    return step2Result;
+      await this.processMonitor
+        .update(processId, {
+          status: 'completed',
+          currentStep: null,
+          currentJobId: null,
+          currentQueue: null,
+        })
+        .catch((e: Error) => this.logger.warn(`processMonitor.update failed: ${e.message}`));
+
+      return step2Result;
+    } catch (err) {
+      await this.processMonitor
+        .update(processId, {
+          status: 'failed',
+          error: err instanceof Error ? err.message : String(err),
+        })
+        .catch(() => {});
+      throw err;
+    }
   }
 
   private async runStep(
@@ -68,6 +150,7 @@ export class OrchestratorProcessor extends WorkerHost {
     queue: Queue,
     payload: StateJobPayload,
     stepLabel: string,
+    onChildJobCreated?: (childJobId: string) => Promise<void>,
   ): Promise<any> {
     const connection = {
       host: this.configService.get<string>('REDIS_HOST', 'localhost'),
@@ -76,6 +159,12 @@ export class OrchestratorProcessor extends WorkerHost {
 
     const queueEvents = new QueueEvents(queue.name, { connection });
     const childJob = await queue.add(queue.name, payload);
+
+    if (onChildJobCreated) {
+      await onChildJobCreated(childJob.id!).catch((e: Error) =>
+        this.logger.warn(`onChildJobCreated callback failed: ${e.message}`),
+      );
+    }
 
     queueEvents.on('progress', ({ jobId, data }) => {
       if (jobId !== childJob.id) return;
