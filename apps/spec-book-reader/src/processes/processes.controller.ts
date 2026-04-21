@@ -11,48 +11,89 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiParam,
+  ApiBody,
+  ApiConsumes,
+  ApiProperty,
+} from '@nestjs/swagger';
 import { ProcessesService } from './processes.service';
 import { LaunchProcessDto } from './dto/launch-process.dto';
 
+class UploadFileDto {
+  @ApiProperty({ type: 'string', format: 'binary', description: 'Archivo PDF a procesar' })
+  file: Express.Multer.File;
+}
+
+class ProcessIdResponseDto {
+  @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440000' })
+  processId: string;
+}
+
+@ApiTags('processes')
 @Controller('processes')
 export class ProcessesController {
   constructor(private readonly processesService: ProcessesService) {}
 
   @Post()
+  @ApiOperation({ summary: 'Lanzar proceso por ruta de archivo' })
+  @ApiResponse({ status: 201, type: ProcessIdResponseDto })
   launch(@Body() dto: LaunchProcessDto) {
     return this.processesService.launch(dto);
   }
 
   @Post('upload')
+  @ApiOperation({ summary: 'Subir archivo PDF y lanzar proceso' })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ type: UploadFileDto })
+  @ApiResponse({ status: 201, type: ProcessIdResponseDto })
   @UseInterceptors(FileInterceptor('file'))
   launchFromFile(@UploadedFile() file: Express.Multer.File) {
     return this.processesService.launchFromFile(file);
   }
 
   @Get()
+  @ApiOperation({ summary: 'Listar todos los procesos' })
   findAll() {
     return this.processesService.findAll();
   }
 
   @Get(':id')
+  @ApiOperation({ summary: 'Obtener proceso por ID' })
+  @ApiParam({ name: 'id', description: 'processId UUID' })
+  @ApiResponse({ status: 404, description: 'Proceso no encontrado' })
   findOne(@Param('id') id: string) {
     return this.processesService.findOne(id);
   }
 
   @Patch(':id/pause')
   @HttpCode(200)
+  @ApiOperation({ summary: 'Pausar proceso en ejecución' })
+  @ApiParam({ name: 'id', description: 'processId UUID' })
+  @ApiResponse({ status: 400, description: 'Proceso no está en ejecución' })
+  @ApiResponse({ status: 404, description: 'Proceso no encontrado' })
   pause(@Param('id') id: string) {
     return this.processesService.pause(id);
   }
 
   @Patch(':id/resume')
   @HttpCode(200)
+  @ApiOperation({ summary: 'Reanudar proceso pausado' })
+  @ApiParam({ name: 'id', description: 'processId UUID' })
+  @ApiResponse({ status: 400, description: 'Proceso no está pausado' })
+  @ApiResponse({ status: 404, description: 'Proceso no encontrado' })
   resume(@Param('id') id: string) {
     return this.processesService.resume(id);
   }
 
   @Delete(':id')
   @HttpCode(200)
+  @ApiOperation({ summary: 'Cancelar proceso' })
+  @ApiParam({ name: 'id', description: 'processId UUID' })
+  @ApiResponse({ status: 404, description: 'Proceso no encontrado' })
   cancel(@Param('id') id: string) {
     return this.processesService.cancel(id);
   }
