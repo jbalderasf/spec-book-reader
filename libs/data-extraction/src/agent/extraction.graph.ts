@@ -14,7 +14,6 @@ function routeFromPreprocess(state: ExtractionStateType): string {
 
 function routeFromFilter(state: ExtractionStateType): string {
   if (state.pageClassification === 'end') return 'finalizeItems';
-  if (state.pageClassification !== 'valid') return 'filterPage';
   return 'extractPage';
 }
 
@@ -54,7 +53,7 @@ export class ExtractionGraph implements OnModuleInit {
         'filterPage',
       ])
       .addEdge('calibrateFormat', 'filterPage')
-      .addConditionalEdges('filterPage', routeFromFilter, ['extractPage', 'filterPage', 'finalizeItems'])
+      .addConditionalEdges('filterPage', routeFromFilter, ['extractPage', 'finalizeItems'])
       .addConditionalEdges('extractPage', routeAfterExtract, ['filterPage', 'finalizeItems'])
       .addEdge('finalizeItems', END)
       .compile();

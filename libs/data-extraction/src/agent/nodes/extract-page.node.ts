@@ -7,11 +7,11 @@ import { CheckpointService } from '../checkpoint.service';
 import type { ExtractionStateType } from '../extraction.state';
 import {
   buildExtractionSystemPrompt,
-  buildExtractionUserMessage,
+  buildBatchExtractionUserMessage,
 } from '../prompts/extraction.prompt';
 import type {
   ExtractionError,
-  LLMPageOutput,
+  LLMBatchOutput,
   PartialSpecbookItem,
   SpecbookItem,
 } from '../types/extraction.types';
@@ -43,27 +43,26 @@ export class ExtractPageNode {
     const traceCallback = config?.configurable?.traceCallback as AgentTraceCallback | undefined;
     const invokeOptions = traceCallback ? { callbacks: [traceCallback], runName: 'extract-page' } : {};
 
-    const page = state.pages[state.currentPageIndex];
-    const pageNumber = page.pageIndex;
+    const batch = state.pendingBatch;
 
     if (!state.formatDescriptor) {
-      this.logger.warn(`[ExtractPageNode] No formatDescriptor at page ${pageNumber}, skipping`);
-      return {
-        currentPageIndex: state.currentPageIndex + 1,
-        pagesProcessed: state.pagesProcessed + 1,
-      };
+      this.logger.warn(`[ExtractPageNode] No formatDescriptor, skipping batch of ${batch.length}`);
+      return { pagesProcessed: state.pagesProcessed + batch.length };
+    }
+
+    if (batch.length === 0) {
+      return {};
     }
 
     const systemPrompt = buildExtractionSystemPrompt(state.formatDescriptor);
-    const userMessage = buildExtractionUserMessage(
-      pageNumber,
-      page.cleanText,
+    const userMessage = buildBatchExtractionUserMessage(
+      batch.map((p) => ({ pageNumber: p.pageIndex, pageText: p.cleanText })),
       state.itemEnProgreso,
       state.sourceFile,
     );
 
     const model = this.modelProvider.getModel({ temperature: 0 });
-    let llmOutput: LLMPageOutput | null = null;
+    let llmOutput: LLMBatchOutput | null = null;
     let parseError: string | null = null;
 
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -76,45 +75,40 @@ export class ExtractPageNode {
           typeof response.content === 'string'
             ? response.content
             : JSON.stringify(response.content);
-        llmOutput = extractJson(content) as LLMPageOutput;
+        llmOutput = extractJson(content) as LLMBatchOutput;
         parseError = null;
         break;
       } catch (e) {
         parseError = (e as Error).message;
-        this.logger.warn(`[ExtractPageNode] Page ${pageNumber} attempt ${attempt + 1} failed: ${parseError}`);
+        this.logger.warn(
+          `[ExtractPageNode] Batch [${batch.map((p) => p.pageIndex).join(',')}] attempt ${attempt + 1} failed: ${parseError}`,
+        );
       }
     }
 
     const newErrors: ExtractionError[] = [];
     const newItems: SpecbookItem[] = [];
     let nextItemEnProgreso: PartialSpecbookItem | null = state.itemEnProgreso;
-    const nextIndex = state.currentPageIndex + 1;
-    const nextProcessed = state.pagesProcessed + 1;
 
     if (!llmOutput || parseError) {
-      newErrors.push({ page: pageNumber, message: parseError ?? 'Unknown parse error' });
+      const pageNums = batch.map((p) => p.pageIndex);
+      newErrors.push({
+        page: pageNums[0],
+        message: `Batch [${pageNums.join(',')}]: ${parseError ?? 'Unknown parse error'}`,
+      });
     } else {
-      const cls = llmOutput.pageClassification;
-
-      if (cls === 'noise' || cls === 'toc' || cls === 'drawing') {
-        // LLM confirms noise — skip
-      } else {
-        if (cls === 'item_start' && state.itemEnProgreso && state.itemEnProgreso.pages?.length) {
-          newItems.push(state.itemEnProgreso as SpecbookItem);
-        }
-
-        newItems.push(...(llmOutput.completedItems ?? []));
-        nextItemEnProgreso = llmOutput.itemEnProgreso ?? null;
-      }
+      newItems.push(...(llmOutput.completedItems ?? []));
+      nextItemEnProgreso = llmOutput.itemEnProgreso ?? null;
     }
 
+    const nextProcessed = state.pagesProcessed + batch.length;
     const allItems = [...state.extractedItems, ...newItems];
     const allErrors = [...state.errors, ...newErrors];
 
     await this.checkpointService.persistPageResult(state.checkpointDir, {
       sourceFile: state.sourceFile,
       totalPages: state.totalPages,
-      currentPageIndex: nextIndex,
+      currentPageIndex: state.currentPageIndex,
       pagesProcessed: nextProcessed,
       skippedPages: state.skippedPages,
       itemEnProgreso: nextItemEnProgreso,
@@ -123,14 +117,14 @@ export class ExtractPageNode {
     });
 
     const percentage = Math.round((nextProcessed / state.totalPages) * 100);
-    onProgress?.(percentage, `Página ${pageNumber} de ${state.totalPages} procesada`);
+    const lastPage = batch[batch.length - 1].pageIndex;
+    onProgress?.(percentage, `Página ${lastPage} de ${state.totalPages} procesada`);
 
     this.logger.log(
-      `[ExtractPageNode] Page ${pageNumber}/${state.totalPages} — items: ${allItems.length}, errors: ${allErrors.length}`,
+      `[ExtractPageNode] Batch [${batch.map((p) => p.pageIndex).join(',')}] — items: ${allItems.length}, errors: ${allErrors.length}`,
     );
 
     return {
-      currentPageIndex: nextIndex,
       pagesProcessed: nextProcessed,
       itemEnProgreso: nextItemEnProgreso,
       extractedItems: newItems,

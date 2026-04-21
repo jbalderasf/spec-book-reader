@@ -114,6 +114,11 @@ export interface LLMPageOutput {
   itemEnProgreso: PartialSpecbookItem | null;
 }
 
+export interface LLMBatchOutput {
+  completedItems: SpecbookItem[];
+  itemEnProgreso: PartialSpecbookItem | null;
+}
+
 export interface ExtractionError {
   page: number;
   message: string;

@@ -57,35 +57,40 @@ ${ITEM_SCHEMA_SUMMARY}
 - items con itemId null son válidos (specs en desarrollo)
 - El campo pages[] debe incluir el número de página ACTUAL (1-based) más los de itemEnProgreso
 
-## Reglas de pageClassification
-- item_start: esta página inicia un nuevo item (contiene la señal de inicio)
-- item_continuation: esta página continúa el item de la página anterior
-- noise: solo imágenes, casi en blanco, o dibujo técnico sin datos de item
-- toc: tabla de contenido/schedule
-- drawing: página con dibujo técnico sin datos de item
+## Instrucciones de batch
+- Se te envían una o más páginas consecutivas del documento
+- Extrae TODOS los items que aparezcan en el batch
+- Si detectas la señal de inicio de un nuevo item, el item previo queda completo — inclúyelo en completedItems
+- El itemEnProgreso al final del batch es el último item incompleto (puede abarcar páginas del siguiente batch)
+- Las páginas ya fueron filtradas — todas contienen datos relevantes
 
 ## Formato de respuesta
 Responde ÚNICAMENTE con JSON válido. Sin texto adicional. Sin markdown. Sin bloques de código.
 {
-  "pageClassification": "item_start|item_continuation|noise|toc|drawing",
   "completedItems": [],
   "itemEnProgreso": null
 }`;
 }
 
-export function buildExtractionUserMessage(
-  pageNumber: number,
-  pageText: string,
+export function buildBatchExtractionUserMessage(
+  pages: Array<{ pageNumber: number; pageText: string }>,
   itemEnProgreso: PartialSpecbookItem | null,
   sourceFile: string,
 ): string {
   const parts: string[] = [];
+
   if (itemEnProgreso) {
     parts.push(`## Item en progreso (páginas anteriores)\n${JSON.stringify(itemEnProgreso, null, 2)}`);
   }
-  parts.push(`## Página ${pageNumber}\n${pageText}`);
+
+  const pagesSection = pages
+    .map(({ pageNumber, pageText }) => `=== PÁGINA ${pageNumber} ===\n${pageText}`)
+    .join('\n\n---\n\n');
+  parts.push(`## Páginas del batch\n${pagesSection}`);
+
   if (sourceFile) {
     parts.push(`## Archivo fuente\n${sourceFile}`);
   }
+
   return parts.join('\n\n');
 }

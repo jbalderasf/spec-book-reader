@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { ExtractionStateType } from '../extraction.state';
-import type { PageClassification } from '../types/extraction.types';
+import type { PageClassification, PageContent } from '../types/extraction.types';
 
 const MIN_TEXT_LENGTH = 80;
 const IMAGE_ONLY_PATTERN = /^(\s*!\[.*?\]\(.*?\)\s*)+$/s;
@@ -14,7 +14,6 @@ function heuristicClassify(cleanText: string): PageClassification {
   if (IMAGE_ONLY_PATTERN.test(cleanText)) return 'noise';
   if (TOC_PATTERN.test(textWithoutImages)) return 'toc';
 
-  // Drawing: image + only "Page N of M" line + no other text
   if (
     cleanText.includes('![') &&
     DRAWING_PAGE_PATTERN.test(textWithoutImages) &&
@@ -29,38 +28,54 @@ function heuristicClassify(cleanText: string): PageClassification {
 @Injectable()
 export class FilterPageNode {
   node(state: ExtractionStateType): Partial<ExtractionStateType> {
-    if (state.currentPageIndex >= state.totalPages) {
-      return { pageClassification: 'end' };
-    }
+    const { batchSize, formatDescriptor, pages, totalPages } = state;
+    let idx = state.currentPageIndex;
+    const batch: PageContent[] = [];
+    const skipped: number[] = [];
 
-    const page = state.pages[state.currentPageIndex];
-    let classification = heuristicClassify(page.cleanText);
+    while (idx < totalPages && batch.length < batchSize) {
+      const page = pages[idx];
+      let classification = heuristicClassify(page.cleanText);
 
-    // Apply additional noise patterns from format descriptor
-    if (classification === 'valid' && state.formatDescriptor) {
-      for (const pattern of state.formatDescriptor.noisePatterns) {
-        if (pattern && page.cleanText.toLowerCase().includes(pattern.toLowerCase())) {
-          classification = 'noise';
-          break;
+      if (classification === 'valid' && formatDescriptor) {
+        for (const pattern of formatDescriptor.noisePatterns) {
+          if (pattern && page.cleanText.toLowerCase().includes(pattern.toLowerCase())) {
+            classification = 'noise';
+            break;
+          }
+        }
+        if (classification === 'valid') {
+          for (const pattern of formatDescriptor.tocPatterns) {
+            if (pattern && page.cleanText.toLowerCase().includes(pattern.toLowerCase())) {
+              classification = 'toc';
+              break;
+            }
+          }
         }
       }
-      for (const pattern of state.formatDescriptor.tocPatterns) {
-        if (pattern && page.cleanText.toLowerCase().includes(pattern.toLowerCase())) {
-          classification = 'toc';
-          break;
-        }
+
+      if (classification === 'valid') {
+        batch.push(page);
+      } else {
+        skipped.push(page.pageIndex);
       }
+
+      idx++;
     }
 
-    if (classification !== 'valid') {
-      const nextIndex = state.currentPageIndex + 1;
+    if (batch.length === 0) {
       return {
-        pageClassification: nextIndex >= state.totalPages ? 'end' : classification,
-        currentPageIndex: nextIndex,
-        skippedPages: [page.pageIndex],
+        pageClassification: 'end',
+        currentPageIndex: idx,
+        skippedPages: skipped,
       };
     }
 
-    return { pageClassification: 'valid' };
+    return {
+      pageClassification: 'valid',
+      pendingBatch: batch,
+      currentPageIndex: idx,
+      skippedPages: skipped,
+    };
   }
 }

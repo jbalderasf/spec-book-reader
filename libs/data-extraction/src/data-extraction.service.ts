@@ -1,9 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as path from 'path';
+import { ConfigService } from '@nestjs/config';
 import { AgentTraceCallbackFactory } from 'sbr/agent-trace';
 import { CheckpointService } from './agent/checkpoint.service';
 import { ExtractionGraph } from './agent/extraction.graph';
-import type { ExtractionStateType } from './agent/extraction.state';
+import { DEFAULT_BATCH_SIZE, type ExtractionStateType } from './agent/extraction.state';
 import type { ExtractionResult, SpecbookItem } from './agent/types/extraction.types';
 
 @Injectable()
@@ -14,6 +15,7 @@ export class DataExtractionService {
     private readonly graph: ExtractionGraph,
     private readonly checkpointService: CheckpointService,
     private readonly traceFactory: AgentTraceCallbackFactory,
+    private readonly configService: ConfigService,
   ) {}
 
   async extract(
@@ -27,6 +29,9 @@ export class DataExtractionService {
       this.checkpointService.ensureDir(checkpointDir),
       this.checkpointService.ensureDir(logsDir),
     ]);
+
+    const batchSize = Math.max(1, this.configService.get<number>('EXTRACT_BATCH_SIZE', DEFAULT_BATCH_SIZE));
+    this.logger.log(`[DataExtractionService] Batch size: ${batchSize}`);
 
     let initialState: Partial<ExtractionStateType>;
     let isResuming = false;
@@ -57,6 +62,7 @@ export class DataExtractionService {
         errors: existingErrors,
         skippedPages: checkpoint.skippedPages,
         checkpointDir,
+        batchSize,
       };
     } else {
       this.logger.log(`[DataExtractionService] Fresh extraction from "${jobOutputPath}"`);
@@ -65,6 +71,7 @@ export class DataExtractionService {
         sourceFile,
         isResuming: false,
         checkpointDir,
+        batchSize,
       };
     }
 

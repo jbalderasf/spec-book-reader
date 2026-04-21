@@ -8,6 +8,8 @@ import type {
   SpecbookItem,
 } from './types/extraction.types';
 
+export const DEFAULT_BATCH_SIZE = 1;
+
 export const ExtractionState = Annotation.Root({
   jobOutputPath: Annotation<string>({
     reducer: (_, v) => v,
@@ -64,6 +66,14 @@ export const ExtractionState = Annotation.Root({
   isResuming: Annotation<boolean>({
     reducer: (_, v) => v,
     default: () => false,
+  }),
+  batchSize: Annotation<number>({
+    reducer: (_, v) => v,
+    default: () => DEFAULT_BATCH_SIZE,
+  }),
+  pendingBatch: Annotation<PageContent[]>({
+    reducer: (_, v) => v,
+    default: () => [],
   }),
 });
 
