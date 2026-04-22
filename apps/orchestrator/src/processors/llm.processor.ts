@@ -4,7 +4,7 @@ import { Job } from 'bullmq';
 import { LLM_QUEUE, StateJobPayload } from 'sbr/core';
 import { DataExtractionService } from 'sbr/data-extraction';
 
-@Processor(LLM_QUEUE)
+@Processor(LLM_QUEUE, { lockDuration: 300_000 }) // 5 min — LLM calls can exceed default 30s
 export class LlmProcessor extends WorkerHost {
   private readonly logger = new Logger(LlmProcessor.name);
 

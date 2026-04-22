@@ -173,6 +173,7 @@ export class JobsResumeCommand extends CommandRunner {
 
 interface CancelOptions {
   queue: string;
+  force?: boolean;
 }
 
 @SubCommand({
@@ -198,6 +199,14 @@ export class JobsCancelCommand extends CommandRunner {
     return val;
   }
 
+  @Option({
+    flags: '-f, --force',
+    description: 'Forzar eliminación aunque el job esté bloqueado (borra el lock en Redis)',
+  })
+  parseForce(): boolean {
+    return true;
+  }
+
   async run(passedParam: string[], options: CancelOptions): Promise<void> {
     const jobId = passedParam[0];
     const queue = resolveQueue(options.queue, this.orchQueue, this.pdfQueue, this.llmQueue);
@@ -213,6 +222,11 @@ export class JobsCancelCommand extends CommandRunner {
     }
 
     try {
+      if (options.force) {
+        const client = await (queue as any).client;
+        const lockKey = `bull:${options.queue}:${jobId}:lock`;
+        await client.del(lockKey);
+      }
       await job.remove();
       console.log(`\n  ✓ Job "${jobId}" eliminado de "${options.queue}".\n`);
     } catch (err: unknown) {

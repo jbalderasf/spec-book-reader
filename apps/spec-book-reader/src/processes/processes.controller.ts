@@ -9,7 +9,11 @@ import {
   HttpCode,
   UploadedFile,
   UseInterceptors,
+  Res,
+  StreamableFile,
 } from '@nestjs/common';
+import { createReadStream, existsSync } from 'fs';
+import type { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiTags,
@@ -96,5 +100,40 @@ export class ProcessesController {
   @ApiResponse({ status: 404, description: 'Proceso no encontrado' })
   cancel(@Param('id') id: string) {
     return this.processesService.cancel(id);
+  }
+
+  @Get(':id/items')
+  @ApiOperation({ summary: 'Obtener ítems extraídos del proceso' })
+  @ApiParam({ name: 'id', description: 'processId UUID' })
+  @ApiResponse({ status: 200, description: 'Array de SpecbookItem (vacío si aún no hay extracción)' })
+  getItems(@Param('id') id: string) {
+    return this.processesService.getItems(id);
+  }
+
+  @Get(':id/checkpoint')
+  @ApiOperation({ summary: 'Obtener checkpoint de extracción LLM' })
+  @ApiParam({ name: 'id', description: 'processId UUID' })
+  @ApiResponse({ status: 200, description: 'ExtractionCheckpoint o null' })
+  getCheckpoint(@Param('id') id: string) {
+    return this.processesService.getCheckpoint(id);
+  }
+
+  @Get(':id/pdf')
+  @ApiOperation({ summary: 'Descargar el PDF asociado al proceso' })
+  @ApiParam({ name: 'id', description: 'processId UUID' })
+  async getPdf(
+    @Param('id') id: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StreamableFile> {
+    const pdfPath = await this.processesService.getPdfUrl(id);
+    if (!existsSync(pdfPath)) {
+      res.status(404).end();
+      return undefined as unknown as StreamableFile;
+    }
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': 'inline',
+    });
+    return new StreamableFile(createReadStream(pdfPath));
   }
 }

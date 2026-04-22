@@ -2,6 +2,9 @@ import { Injectable, NotFoundException, BadRequestException } from '@nestjs/comm
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { randomUUID } from 'crypto';
+import { existsSync } from 'fs';
+import { readFile } from 'fs/promises';
+import { join } from 'path';
 import { ORCHESTRATOR_QUEUE, PDF_TO_MD_QUEUE, LLM_QUEUE, StateJobPayload } from 'sbr/core';
 import { ProcessMonitorService, ProcessState } from 'sbr/process-monitor';
 import { ProcessesGateway } from './processes.gateway';
@@ -142,6 +145,30 @@ export class ProcessesService {
       currentJobId: null,
       currentQueue: null,
     });
+  }
+
+  async getItems(processId: string): Promise<unknown[]> {
+    const state = await this.findOne(processId);
+    if (!state.outputDir) return [];
+    const filePath = join(state.outputDir, 'extraction', 'items.json');
+    if (!existsSync(filePath)) return [];
+    const raw = await readFile(filePath, 'utf-8');
+    return JSON.parse(raw) as unknown[];
+  }
+
+  async getCheckpoint(processId: string): Promise<unknown | null> {
+    const state = await this.findOne(processId);
+    if (!state.outputDir) return null;
+    const filePath = join(state.outputDir, 'extraction', 'checkpoint.json');
+    if (!existsSync(filePath)) return null;
+    const raw = await readFile(filePath, 'utf-8');
+    return JSON.parse(raw);
+  }
+
+  async getPdfUrl(processId: string): Promise<string> {
+    const state = await this.findOne(processId);
+    if (!state.pdfUrl) throw new NotFoundException('Este proceso no tiene PDF asociado');
+    return state.pdfUrl;
   }
 
   private resolveQueue(queueName: string): Queue {
