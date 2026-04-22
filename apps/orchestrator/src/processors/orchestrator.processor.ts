@@ -55,22 +55,35 @@ export class OrchestratorProcessor extends WorkerHost {
       processId = overrideJobId ?? randomUUID();
       this.logger.log(`[OrchestratorProcessor] Fresh extraction: processId="${processId}"`);
 
-      await this.processMonitor
-        .save({
-          processId,
-          orchestratorJobId: job.id!,
-          status: 'running',
-          currentStep: null,
-          currentJobId: null,
-          currentQueue: null,
-          pdfUrl,
-          sessionId: job.data.sessionId,
-          channel: job.data.channel,
-          channelId: job.data.channelId,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        })
-        .catch((e: Error) => this.logger.warn(`processMonitor.save failed: ${e.message}`));
+      const existing = await this.processMonitor.getById(processId).catch(() => null);
+      if (existing) {
+        await this.processMonitor
+          .update(processId, {
+            status: 'running',
+            orchestratorJobId: job.id!,
+            currentStep: null,
+            currentJobId: null,
+            currentQueue: null,
+          })
+          .catch((e: Error) => this.logger.warn(`processMonitor.update failed: ${e.message}`));
+      } else {
+        await this.processMonitor
+          .save({
+            processId,
+            orchestratorJobId: job.id!,
+            status: 'running',
+            currentStep: null,
+            currentJobId: null,
+            currentQueue: null,
+            pdfUrl,
+            sessionId: job.data.sessionId,
+            channel: job.data.channel,
+            channelId: job.data.channelId,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          })
+          .catch((e: Error) => this.logger.warn(`processMonitor.save failed: ${e.message}`));
+      }
 
       try {
         const step1Result = await this.runStep(

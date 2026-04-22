@@ -55,9 +55,9 @@ export class ReadSpecbookCommand extends CommandRunner {
         displayLabel = `Reanudando proceso: ${resumeId}`;
         jobData = { resumeJobId: resumeId };
       } else if (pdfUrl) {
-        console.log(`\n  No existe checkpoint para "${resumeId}". Iniciando proceso nuevo.\n`);
+        console.log(`\n  No existe checkpoint para "${resumeId}". Reiniciando proceso desde PDF.\n`);
         displayLabel = `Procesando: ${pdfUrl}`;
-        jobData = { pdfUrl };
+        jobData = { pdfUrl, overrideJobId: resumeId };
       } else {
         console.error(
           `\n  ✗ No existe checkpoint para el ID "${resumeId}". Proporciona también el archivo PDF.\n`,
@@ -65,8 +65,9 @@ export class ReadSpecbookCommand extends CommandRunner {
         return;
       }
     } else if (pdfUrl) {
+      const processId = crypto.randomUUID();
       displayLabel = `Procesando: ${pdfUrl}`;
-      jobData = { pdfUrl };
+      jobData = { pdfUrl, overrideJobId: processId };
     } else {
       console.error('\n  ✗ Proporciona el archivo PDF o un ID de proceso con --id\n');
       process.exitCode = 1;
