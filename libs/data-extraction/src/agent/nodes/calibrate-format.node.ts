@@ -34,6 +34,12 @@ export class CalibrateFormatNode {
     state: ExtractionStateType,
     config?: RunnableConfig,
   ): Promise<Partial<ExtractionStateType>> {
+    const onProgress = config?.configurable?.onProgress as
+      | ((p: number, msg?: string) => void)
+      | undefined;
+
+    onProgress?.(0, 'Calibrando formato...');
+
     const samplePages = state.pages
       .slice(0, CALIBRATION_PAGES)
       .map((p) => p.cleanText)

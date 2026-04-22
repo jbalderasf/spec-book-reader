@@ -54,6 +54,12 @@ export class ExtractPageNode {
       return {};
     }
 
+    const currentPercentage = state.totalPages > 0
+      ? Math.round((state.pagesProcessed / state.totalPages) * 100)
+      : 0;
+    const firstPage = batch[0].pageIndex;
+    onProgress?.(currentPercentage, `Procesando página ${firstPage} de ${state.totalPages}...`);
+
     const systemPrompt = buildExtractionSystemPrompt(state.formatDescriptor);
     const userMessage = buildBatchExtractionUserMessage(
       batch.map((p) => ({ pageNumber: p.pageIndex, pageText: p.cleanText })),
