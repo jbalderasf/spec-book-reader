@@ -16,4 +16,5 @@ export interface ProcessState {
   createdAt: string;
   updatedAt: string;
   error?: string;
+  lastProgress?: { step: string; percentage: number };
 }

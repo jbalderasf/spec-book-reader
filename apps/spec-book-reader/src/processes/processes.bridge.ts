@@ -29,6 +29,7 @@ export class ProcessesBridgeService implements OnModuleInit, OnModuleDestroy {
 
       const { percentage, step } = data as { percentage: number; step: string };
       this.gateway.broadcast('process:progress', { processId, step, percentage });
+      this.processMonitor.update(processId, { lastProgress: { step, percentage } }).catch(() => {});
     });
 
     this.queueEvents.on('completed', async ({ jobId }) => {
