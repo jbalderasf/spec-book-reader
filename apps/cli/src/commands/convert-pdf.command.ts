@@ -1,8 +1,12 @@
-import { Command, CommandRunner } from 'nest-commander';
+import { Command, CommandRunner, Option } from 'nest-commander';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue, QueueEvents } from 'bullmq';
 import { PDF_TO_MD_QUEUE, StateJobPayload } from 'sbr/core';
 import { ConfigService } from '@nestjs/config';
+
+interface ConvertPdfOptions {
+  singleFile?: boolean;
+}
 
 const BAR_WIDTH = 35;
 
@@ -26,8 +30,14 @@ export class ConvertPdfCommand extends CommandRunner {
     super();
   }
 
-  async run(passedParam: string[]): Promise<void> {
+  @Option({ flags: '--single-file', description: 'Combinar todas las páginas en un solo archivo Markdown' })
+  parseSingleFile(): boolean {
+    return true;
+  }
+
+  async run(passedParam: string[], options?: ConvertPdfOptions): Promise<void> {
     const pdfPath = passedParam.join(' ');
+    const singleFile = options?.singleFile ?? false;
 
     const connection = {
       host: this.configService.get<string>('REDIS_HOST', 'localhost'),
@@ -40,7 +50,7 @@ export class ConvertPdfCommand extends CommandRunner {
       sessionId: crypto.randomUUID(),
       channel: 'cli',
       channelId: crypto.randomUUID(),
-      data: { filePath: pdfPath },
+      data: { filePath: pdfPath, singleFile },
     };
 
     console.log(`\n  Convirtiendo PDF…\n`);

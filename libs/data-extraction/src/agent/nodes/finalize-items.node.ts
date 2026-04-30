@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { deduplicateItems } from '../dedup-items';
 import { CheckpointService } from '../checkpoint.service';
 import type { ExtractionStateType } from '../extraction.state';
 import type { SpecbookItem } from '../types/extraction.types';
@@ -17,7 +18,7 @@ export class FinalizeItemsNode {
       newItems.push(state.itemEnProgreso as SpecbookItem);
     }
 
-    const allItems = [...state.extractedItems, ...newItems];
+    const allItems = deduplicateItems([...state.extractedItems, ...newItems]);
 
     await this.checkpointService.persistPageResult(state.checkpointDir, {
       sourceFile: state.sourceFile,
@@ -30,6 +31,12 @@ export class FinalizeItemsNode {
       allErrors: state.errors,
     });
 
+    const rawCount = state.extractedItems.length + newItems.length;
+    if (rawCount !== allItems.length) {
+      this.logger.log(
+        `[FinalizeItemsNode] Deduped ${rawCount} → ${allItems.length} items (removed ${rawCount - allItems.length} duplicates)`,
+      );
+    }
     this.logger.log(
       `[FinalizeItemsNode] Extraction complete — ${allItems.length} items, ${state.errors.length} errors, ${state.skippedPages.length} skipped`,
     );

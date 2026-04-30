@@ -17,6 +17,7 @@ import {
   ProcessPauseCommand,
   ProcessResumeCommand,
   ProcessCancelCommand,
+  ProcessDedupCommand,
 } from './commands/process.command';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { BullModule } from '@nestjs/bullmq';
@@ -62,6 +63,7 @@ import { ProcessMonitorModule } from 'sbr/process-monitor';
     ProcessPauseCommand,
     ProcessResumeCommand,
     ProcessCancelCommand,
+    ProcessDedupCommand,
   ],
 })
 export class CliModule {}

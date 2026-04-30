@@ -1,8 +1,12 @@
 import { Command, CommandRunner, SubCommand } from 'nest-commander';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
+import { promises as fs } from 'fs';
+import * as path from 'path';
 import { ORCHESTRATOR_QUEUE, PDF_TO_MD_QUEUE, LLM_QUEUE, StateJobPayload } from 'sbr/core';
 import { ProcessMonitorService, ProcessState, ProcessStatus } from 'sbr/process-monitor';
+import { deduplicateItems } from 'sbr/data-extraction';
+import type { SpecbookItem, ExtractionCheckpoint } from 'sbr/data-extraction';
 
 const STATUS_ICON: Record<ProcessStatus, string> = {
   running: '▶',
@@ -297,6 +301,76 @@ export class ProcessCancelCommand extends CommandRunner {
   }
 }
 
+// ── Dedup ─────────────────────────────────────────────────────────────────────
+
+@SubCommand({
+  name: 'dedup',
+  description: 'Deduplica items extraídos de un proceso finalizado',
+  arguments: '<processId>',
+})
+export class ProcessDedupCommand extends CommandRunner {
+  async run(passedParam: string[]): Promise<void> {
+    try {
+      const processId = passedParam[0];
+      if (!processId) {
+        console.error('\n  ✗ Uso: process dedup <processId>\n');
+        process.exit(1);
+      }
+
+      const outPath = process.env.OUT_PATH ?? 'out';
+      const checkpointDir = path.resolve(process.cwd(), outPath, processId, 'extraction');
+      const itemsPath = path.join(checkpointDir, 'items.json');
+      const checkpointPath = path.join(checkpointDir, 'checkpoint.json');
+
+      let items: SpecbookItem[];
+      try {
+        items = JSON.parse(await fs.readFile(itemsPath, 'utf-8')) as SpecbookItem[];
+      } catch {
+        console.error(`\n  ✗ items.json no encontrado en:\n    ${itemsPath}\n`);
+        process.exit(1);
+      }
+
+      const before = items.length;
+      const deduped = deduplicateItems(items);
+      const removed = before - deduped.length;
+
+      if (removed === 0) {
+        console.log(`\n  ✓ Sin duplicados (${before} items).\n`);
+        process.exit(0);
+      }
+
+      const tmpItems = `${itemsPath}.tmp`;
+      await fs.writeFile(tmpItems, JSON.stringify(deduped, null, 2), 'utf-8');
+      await fs.rename(tmpItems, itemsPath);
+
+      try {
+        const checkpoint = JSON.parse(
+          await fs.readFile(checkpointPath, 'utf-8'),
+        ) as ExtractionCheckpoint;
+        checkpoint.extractedItemsCount = deduped.length;
+        checkpoint.savedAt = new Date().toISOString();
+        const tmpChk = `${checkpointPath}.tmp`;
+        await fs.writeFile(tmpChk, JSON.stringify(checkpoint, null, 2), 'utf-8');
+        await fs.rename(tmpChk, checkpointPath);
+      } catch {
+        // checkpoint update not critical
+      }
+
+      console.log(`
+  ✓ Deduplicación completa
+  Proceso:   ${processId}
+  Antes:     ${before} items
+  Después:   ${deduped.length} items
+  Removidos: ${removed} duplicados
+`);
+      process.exit(0);
+    } catch (err) {
+      console.error(`\n  ✗ Error inesperado: ${(err as Error).message}\n`);
+      process.exit(1);
+    }
+  }
+}
+
 // ── Parent ────────────────────────────────────────────────────────────────────
 
 @Command({
@@ -308,6 +382,7 @@ export class ProcessCancelCommand extends CommandRunner {
     ProcessPauseCommand,
     ProcessResumeCommand,
     ProcessCancelCommand,
+    ProcessDedupCommand,
   ],
 })
 export class ProcessCommand extends CommandRunner {
@@ -321,6 +396,7 @@ export class ProcessCommand extends CommandRunner {
     pause <processId>       Pausa un proceso (cancela worker actual)
     resume <processId>      Reanuda un proceso pausado
     cancel <processId>      Cancela definitivamente un proceso
+    dedup <processId>       Deduplica items extraídos (merge por itemId)
 `);
     process.exit(0);
   }
