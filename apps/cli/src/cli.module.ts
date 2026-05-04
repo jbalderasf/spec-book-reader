@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TaskCommand } from './commands/task.command';
 import { ConvertPdfCommand } from './commands/convert-pdf.command';
+import { ConvertPdfMarkitdownCommand } from './commands/convert-pdf-markitdown.command';
 import { ReadSpecbookCommand } from './commands/read-specbook.command';
 import {
   JobsCommand,
@@ -21,7 +22,7 @@ import {
 } from './commands/process.command';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { BullModule } from '@nestjs/bullmq';
-import { ORCHESTRATOR_QUEUE, PDF_TO_MD_QUEUE, LLM_QUEUE } from 'sbr/core';
+import { ORCHESTRATOR_QUEUE, PDF_TO_MD_QUEUE, LLM_QUEUE, MARKITDOWN_QUEUE } from 'sbr/core';
 import { ProcessMonitorModule } from 'sbr/process-monitor';
 
 @Module({
@@ -44,12 +45,14 @@ import { ProcessMonitorModule } from 'sbr/process-monitor';
     BullModule.registerQueue({ name: ORCHESTRATOR_QUEUE }),
     BullModule.registerQueue({ name: PDF_TO_MD_QUEUE }),
     BullModule.registerQueue({ name: LLM_QUEUE }),
+    BullModule.registerQueue({ name: MARKITDOWN_QUEUE }),
     ProcessMonitorModule,
   ],
   controllers: [],
   providers: [
     TaskCommand,
     ConvertPdfCommand,
+    ConvertPdfMarkitdownCommand,
     ReadSpecbookCommand,
     JobsCommand,
     JobsListCommand,
