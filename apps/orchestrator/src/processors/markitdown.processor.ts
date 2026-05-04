@@ -13,6 +13,7 @@ type PythonEvent = {
   message?: string;
   outputFile?: string;
   outputDir?: string;
+  imagesDir?: string;
   totalPages?: number;
   jobId?: string;
 };
@@ -26,7 +27,12 @@ export class MarkitdownProcessor extends WorkerHost {
   }
 
   async process(job: Job<StateJobPayload>): Promise<any> {
-    const { filePath, jobId } = job.data.data as { filePath: string; jobId?: string };
+    const { filePath, jobId, singleFile, extractImages } = job.data.data as {
+      filePath: string;
+      jobId?: string;
+      singleFile?: boolean;
+      extractImages?: boolean;
+    };
 
     const scriptPath =
       process.env.MARKITDOWN_WORKER_PATH ??
@@ -41,6 +47,8 @@ export class MarkitdownProcessor extends WorkerHost {
     const result = await new Promise<PythonEvent>((resolve, reject) => {
       const args = [scriptPath, 'convert-pdf-job', filePath];
       if (jobId) args.push('--id', jobId);
+      if (singleFile) args.push('--single-file');
+      if (extractImages) args.push('--extract-images');
 
       const proc = spawn(pythonBin, args, {
         env: { ...process.env, OUT_PATH: outPath },

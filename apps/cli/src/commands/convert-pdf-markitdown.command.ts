@@ -1,8 +1,13 @@
-import { Command, CommandRunner } from 'nest-commander';
+import { Command, CommandRunner, Option } from 'nest-commander';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue, QueueEvents } from 'bullmq';
 import { MARKITDOWN_QUEUE, StateJobPayload } from 'sbr/core';
 import { ConfigService } from '@nestjs/config';
+
+interface ConvertPdfMarkitdownOptions {
+  singleFile?: boolean;
+  extractImages?: boolean;
+}
 
 const BAR_WIDTH = 35;
 
@@ -26,8 +31,20 @@ export class ConvertPdfMarkitdownCommand extends CommandRunner {
     super();
   }
 
-  async run(passedParam: string[]): Promise<void> {
+  @Option({ flags: '--single-file', description: 'Combinar todas las páginas en un solo archivo Markdown' })
+  parseSingleFile(): boolean {
+    return true;
+  }
+
+  @Option({ flags: '--extract-images', description: 'Extraer imágenes embebidas al directorio images/' })
+  parseExtractImages(): boolean {
+    return true;
+  }
+
+  async run(passedParam: string[], options?: ConvertPdfMarkitdownOptions): Promise<void> {
     const pdfPath = passedParam.join(' ');
+    const singleFile = options?.singleFile ?? false;
+    const extractImages = options?.extractImages ?? false;
 
     const connection = {
       host: this.configService.get<string>('REDIS_HOST', 'localhost'),
@@ -41,7 +58,7 @@ export class ConvertPdfMarkitdownCommand extends CommandRunner {
       sessionId: crypto.randomUUID(),
       channel: 'cli',
       channelId: crypto.randomUUID(),
-      data: { filePath: pdfPath },
+      data: { filePath: pdfPath, singleFile, extractImages },
     };
 
     console.log(`\n  Convirtiendo PDF con MarkItDown…\n`);
@@ -64,10 +81,13 @@ export class ConvertPdfMarkitdownCommand extends CommandRunner {
           const result = JSON.parse(returnvalue) as {
             outputFile?: string;
             outputDir?: string;
+            imagesDir?: string;
             totalPages?: number;
           };
           console.log(`\n  ✓ Conversión completada`);
           if (result.outputFile) console.log(`  Archivo de salida:    ${result.outputFile}`);
+          if (result.outputDir) console.log(`  Directorio de salida: ${result.outputDir}`);
+          if (result.imagesDir) console.log(`  Imágenes extraídas:   ${result.imagesDir}`);
           if (result.totalPages) console.log(`  Páginas procesadas:   ${result.totalPages}`);
         } catch {
           console.log(`\n  ✓ Conversión completada`);
