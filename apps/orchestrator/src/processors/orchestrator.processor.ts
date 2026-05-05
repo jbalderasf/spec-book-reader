@@ -29,15 +29,16 @@ export class OrchestratorProcessor extends WorkerHost {
   }
 
   async process(job: Job<StateJobPayload>): Promise<any> {
-    const { pdfUrl, resumeJobId, overrideJobId, converterType, extractImages } = job.data.data as {
+    const { pdfUrl, resumeJobId, overrideJobId, converterType } = job.data.data as {
       pdfUrl?: string;
       resumeJobId?: string;
       overrideJobId?: string;
       converterType?: 'pdf-to-md' | 'markitdown';
-      extractImages?: boolean;
     };
 
-    const useMarkitdown = converterType === 'markitdown';
+    const effectiveConverter =
+      converterType ?? this.configService.get<string>('PDF_CONVERTER_TYPE', 'pdf-to-md');
+    const useMarkitdown = effectiveConverter === 'markitdown';
     const converterQueue = useMarkitdown ? this.markitdownQueue : this.pdfToMdQueue;
     const converterQueueName = useMarkitdown ? MARKITDOWN_QUEUE : PDF_TO_MD_QUEUE;
 
@@ -95,7 +96,6 @@ export class OrchestratorProcessor extends WorkerHost {
 
       try {
         const converterData: Record<string, unknown> = { filePath: pdfUrl, jobId: processId };
-        if (useMarkitdown && extractImages) converterData.extractImages = true;
 
         const step1Result = await this.runStep(
           job,

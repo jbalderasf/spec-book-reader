@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TaskCommand } from './commands/task.command';
 import { ConvertPdfCommand } from './commands/convert-pdf.command';
-import { ConvertPdfMarkitdownCommand } from './commands/convert-pdf-markitdown.command';
 import { ReadSpecbookCommand } from './commands/read-specbook.command';
 import {
   JobsCommand,
@@ -52,7 +51,6 @@ import { ProcessMonitorModule } from 'sbr/process-monitor';
   providers: [
     TaskCommand,
     ConvertPdfCommand,
-    ConvertPdfMarkitdownCommand,
     ReadSpecbookCommand,
     JobsCommand,
     JobsListCommand,

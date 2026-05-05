@@ -27,11 +27,10 @@ export class MarkitdownProcessor extends WorkerHost {
   }
 
   async process(job: Job<StateJobPayload>): Promise<any> {
-    const { filePath, jobId, singleFile, extractImages } = job.data.data as {
+    const { filePath, jobId, singleFile } = job.data.data as {
       filePath: string;
       jobId?: string;
       singleFile?: boolean;
-      extractImages?: boolean;
     };
 
     const scriptPath =
@@ -48,7 +47,7 @@ export class MarkitdownProcessor extends WorkerHost {
       const args = [scriptPath, 'convert-pdf-job', filePath];
       if (jobId) args.push('--id', jobId);
       if (singleFile) args.push('--single-file');
-      if (extractImages) args.push('--extract-images');
+      args.push('--extract-images');
 
       const proc = spawn(pythonBin, args, {
         env: { ...process.env, OUT_PATH: outPath },

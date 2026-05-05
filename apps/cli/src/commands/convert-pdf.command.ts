@@ -1,7 +1,7 @@
 import { Command, CommandRunner, Option } from 'nest-commander';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue, QueueEvents } from 'bullmq';
-import { PDF_TO_MD_QUEUE, StateJobPayload } from 'sbr/core';
+import { PDF_TO_MD_QUEUE, MARKITDOWN_QUEUE, StateJobPayload } from 'sbr/core';
 import { ConfigService } from '@nestjs/config';
 
 interface ConvertPdfOptions {
@@ -19,13 +19,14 @@ function renderBar(percentage: number, step: string): void {
 
 @Command({
   name: 'convert-pdf',
-  description: 'Convierte un PDF a Markdown usando el worker',
+  description: 'Convierte un PDF a Markdown usando el converter configurado en PDF_CONVERTER_TYPE',
   arguments: '<pdfPath>',
 })
 export class ConvertPdfCommand extends CommandRunner {
   constructor(
     private readonly configService: ConfigService,
     @InjectQueue(PDF_TO_MD_QUEUE) private readonly pdfToMdQueue: Queue,
+    @InjectQueue(MARKITDOWN_QUEUE) private readonly markitdownQueue: Queue,
   ) {
     super();
   }
@@ -39,12 +40,17 @@ export class ConvertPdfCommand extends CommandRunner {
     const pdfPath = passedParam.join(' ');
     const singleFile = options?.singleFile ?? false;
 
+    const converterType = this.configService.get<string>('PDF_CONVERTER_TYPE', 'pdf-to-md');
+    const useMarkitdown = converterType === 'markitdown';
+    const queue = useMarkitdown ? this.markitdownQueue : this.pdfToMdQueue;
+    const queueName = useMarkitdown ? MARKITDOWN_QUEUE : PDF_TO_MD_QUEUE;
+
     const connection = {
       host: this.configService.get<string>('REDIS_HOST', 'localhost'),
       port: this.configService.get<number>('REDIS_PORT', 6379),
     };
 
-    const queueEvents = new QueueEvents(PDF_TO_MD_QUEUE, { connection });
+    const queueEvents = new QueueEvents(queueName, { connection });
 
     const payload: StateJobPayload = {
       sessionId: crypto.randomUUID(),
@@ -53,8 +59,8 @@ export class ConvertPdfCommand extends CommandRunner {
       data: { filePath: pdfPath, singleFile },
     };
 
-    console.log(`\n  Convirtiendo PDF…\n`);
-    const job = await this.pdfToMdQueue.add(PDF_TO_MD_QUEUE, payload);
+    console.log(`\n  Convirtiendo PDF con ${useMarkitdown ? 'MarkItDown' : 'pdf-to-md'}…\n`);
+    const job = await queue.add(queueName, payload);
 
     renderBar(0, 'Esperando worker…');
 
@@ -71,11 +77,15 @@ export class ConvertPdfCommand extends CommandRunner {
 
         try {
           const result = JSON.parse(returnvalue) as {
+            outputFile?: string;
             outputDir?: string;
+            imagesDir?: string;
             totalPages?: number;
           };
           console.log(`\n  ✓ Conversión completada`);
+          if (result.outputFile) console.log(`  Archivo de salida:    ${result.outputFile}`);
           if (result.outputDir) console.log(`  Directorio de salida: ${result.outputDir}`);
+          if (result.imagesDir) console.log(`  Imágenes extraídas:   ${result.imagesDir}`);
           if (result.totalPages) console.log(`  Páginas procesadas:   ${result.totalPages}`);
         } catch {
           console.log(`\n  ✓ Conversión completada`);

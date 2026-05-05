@@ -5,6 +5,7 @@ import { randomUUID } from 'crypto';
 import { existsSync } from 'fs';
 import { readFile } from 'fs/promises';
 import { join } from 'path';
+import { ConfigService } from '@nestjs/config';
 import { ORCHESTRATOR_QUEUE, PDF_TO_MD_QUEUE, LLM_QUEUE, MARKITDOWN_QUEUE, StateJobPayload } from 'sbr/core';
 import { ProcessMonitorService, ProcessState } from 'sbr/process-monitor';
 import { ProcessesGateway } from './processes.gateway';
@@ -13,6 +14,7 @@ import { LaunchProcessDto } from './dto/launch-process.dto';
 @Injectable()
 export class ProcessesService {
   constructor(
+    private readonly configService: ConfigService,
     private readonly processMonitor: ProcessMonitorService,
     private readonly gateway: ProcessesGateway,
     @InjectQueue(ORCHESTRATOR_QUEUE) private readonly orchQueue: Queue,
@@ -23,7 +25,7 @@ export class ProcessesService {
 
   async launchFromFile(
     file: Express.Multer.File,
-    opts?: { converterType?: 'pdf-to-md' | 'markitdown'; extractImages?: boolean },
+    opts?: { converterType?: 'pdf-to-md' | 'markitdown' },
   ): Promise<{ processId: string }> {
     return this.launch({ pdfUrl: file.path, ...opts });
   }
@@ -32,10 +34,9 @@ export class ProcessesService {
     const processId = randomUUID();
     const sessionId = randomUUID();
 
-    const converterFields =
-      dto.converterType === 'markitdown'
-        ? { converterType: dto.converterType, ...(dto.extractImages ? { extractImages: true } : {}) }
-        : {};
+    const effectiveConverter =
+      dto.converterType ?? this.configService.get<string>('PDF_CONVERTER_TYPE', 'pdf-to-md');
+    const converterFields = effectiveConverter !== 'pdf-to-md' ? { converterType: effectiveConverter } : {};
 
     const payload: StateJobPayload = {
       sessionId,

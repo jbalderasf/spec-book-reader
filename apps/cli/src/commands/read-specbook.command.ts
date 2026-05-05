@@ -18,7 +18,6 @@ function renderStep(step: string, percentage: number): void {
 interface ReadSpecbookOptions {
   id?: string;
   converter?: 'pdf-to-md' | 'markitdown';
-  extractImages?: boolean;
 }
 
 @Command({
@@ -44,7 +43,7 @@ export class ReadSpecbookCommand extends CommandRunner {
 
   @Option({
     flags: '--converter <type>',
-    description: 'Converter PDF a usar: pdf-to-md (default) o markitdown',
+    description: 'Converter PDF a usar: pdf-to-md o markitdown (default: PDF_CONVERTER_TYPE env var)',
   })
   parseConverter(val: string): 'pdf-to-md' | 'markitdown' {
     if (val !== 'pdf-to-md' && val !== 'markitdown') {
@@ -53,26 +52,17 @@ export class ReadSpecbookCommand extends CommandRunner {
     return val;
   }
 
-  @Option({
-    flags: '--extract-images',
-    description: 'Extraer imágenes embebidas (solo con --converter markitdown)',
-  })
-  parseExtractImages(): boolean {
-    return true;
-  }
-
   async run(passedParam: string[], options?: ReadSpecbookOptions): Promise<void> {
     const pdfUrl = passedParam[0];
     const resumeId = options?.id;
-    const converterType = options?.converter ?? 'pdf-to-md';
-    const extractImages = options?.extractImages ?? false;
+    const converterType =
+      options?.converter ??
+      (this.configService.get<string>('PDF_CONVERTER_TYPE', 'pdf-to-md') as 'pdf-to-md' | 'markitdown');
 
     let jobData: Record<string, any>;
     let displayLabel: string;
 
-    const converterFields = converterType === 'markitdown'
-      ? { converterType, ...(extractImages ? { extractImages } : {}) }
-      : {};
+    const converterFields = converterType !== 'pdf-to-md' ? { converterType } : {};
 
     if (resumeId) {
       const outBase = path.resolve(process.cwd(), this.configService.get('OUT_PATH', 'out'));
