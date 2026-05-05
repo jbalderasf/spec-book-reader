@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { OpenrouterService } from 'sbr/openrouter';
 import { OllamaService } from 'sbr/ollama';
+import { ClaudeService } from 'sbr/claude';
 import { CALIBRATE_MODEL_PROVIDER, EXTRACT_MODEL_PROVIDER, ModelProvider } from 'sbr/core';
 import { AgentTraceModule } from 'sbr/agent-trace';
 import { CheckpointService } from './agent/checkpoint.service';
@@ -23,9 +24,9 @@ function buildProvider(
 ): ModelProvider {
   const provider = config.get<string>(providerKey, defaultProvider);
   const model = config.get<string>(modelKey, defaultModel);
-  return provider === 'ollama'
-    ? new OllamaService(config, model)
-    : new OpenrouterService(config, model);
+  if (provider === 'ollama') return new OllamaService(config, model);
+  if (provider === 'claude') return new ClaudeService(config, model);
+  return new OpenrouterService(config, model);
 }
 
 @Module({

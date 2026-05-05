@@ -5,7 +5,7 @@ import { randomUUID } from 'crypto';
 import { existsSync } from 'fs';
 import { readFile } from 'fs/promises';
 import { join } from 'path';
-import { ORCHESTRATOR_QUEUE, PDF_TO_MD_QUEUE, LLM_QUEUE, StateJobPayload } from 'sbr/core';
+import { ORCHESTRATOR_QUEUE, PDF_TO_MD_QUEUE, LLM_QUEUE, MARKITDOWN_QUEUE, StateJobPayload } from 'sbr/core';
 import { ProcessMonitorService, ProcessState } from 'sbr/process-monitor';
 import { ProcessesGateway } from './processes.gateway';
 import { LaunchProcessDto } from './dto/launch-process.dto';
@@ -18,21 +18,30 @@ export class ProcessesService {
     @InjectQueue(ORCHESTRATOR_QUEUE) private readonly orchQueue: Queue,
     @InjectQueue(PDF_TO_MD_QUEUE) private readonly pdfQueue: Queue,
     @InjectQueue(LLM_QUEUE) private readonly llmQueue: Queue,
+    @InjectQueue(MARKITDOWN_QUEUE) private readonly markitdownQueue: Queue,
   ) {}
 
-  async launchFromFile(file: Express.Multer.File): Promise<{ processId: string }> {
-    return this.launch({ pdfUrl: file.path });
+  async launchFromFile(
+    file: Express.Multer.File,
+    opts?: { converterType?: 'pdf-to-md' | 'markitdown'; extractImages?: boolean },
+  ): Promise<{ processId: string }> {
+    return this.launch({ pdfUrl: file.path, ...opts });
   }
 
   async launch(dto: LaunchProcessDto): Promise<{ processId: string }> {
     const processId = randomUUID();
     const sessionId = randomUUID();
 
+    const converterFields =
+      dto.converterType === 'markitdown'
+        ? { converterType: dto.converterType, ...(dto.extractImages ? { extractImages: true } : {}) }
+        : {};
+
     const payload: StateJobPayload = {
       sessionId,
       channel: 'web',
       channelId: processId,
-      data: { pdfUrl: dto.pdfUrl, overrideJobId: processId },
+      data: { pdfUrl: dto.pdfUrl, overrideJobId: processId, ...converterFields },
     };
 
     const job = await this.orchQueue.add(ORCHESTRATOR_QUEUE, payload);
@@ -176,6 +185,7 @@ export class ProcessesService {
       [ORCHESTRATOR_QUEUE]: this.orchQueue,
       [PDF_TO_MD_QUEUE]: this.pdfQueue,
       [LLM_QUEUE]: this.llmQueue,
+      [MARKITDOWN_QUEUE]: this.markitdownQueue,
     };
     return map[queueName] ?? this.orchQueue;
   }

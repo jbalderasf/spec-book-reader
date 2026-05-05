@@ -11,6 +11,7 @@ import {
   UseInterceptors,
   Res,
   StreamableFile,
+  Query,
 } from '@nestjs/common';
 import { createReadStream, existsSync } from 'fs';
 import type { Response } from 'express';
@@ -23,6 +24,8 @@ import {
   ApiBody,
   ApiConsumes,
   ApiProperty,
+  ApiPropertyOptional,
+  ApiQuery,
 } from '@nestjs/swagger';
 import { ProcessesService } from './processes.service';
 import { LaunchProcessDto } from './dto/launch-process.dto';
@@ -30,6 +33,12 @@ import { LaunchProcessDto } from './dto/launch-process.dto';
 class UploadFileDto {
   @ApiProperty({ type: 'string', format: 'binary', description: 'Archivo PDF a procesar' })
   file: Express.Multer.File;
+
+  @ApiPropertyOptional({ enum: ['pdf-to-md', 'markitdown'], default: 'pdf-to-md' })
+  converterType?: string;
+
+  @ApiPropertyOptional({ type: 'boolean', default: false })
+  extractImages?: string;
 }
 
 class ProcessIdResponseDto {
@@ -55,8 +64,14 @@ export class ProcessesController {
   @ApiBody({ type: UploadFileDto })
   @ApiResponse({ status: 201, type: ProcessIdResponseDto })
   @UseInterceptors(FileInterceptor('file'))
-  launchFromFile(@UploadedFile() file: Express.Multer.File) {
-    return this.processesService.launchFromFile(file);
+  launchFromFile(
+    @UploadedFile() file: Express.Multer.File,
+    @Body() body: { converterType?: string; extractImages?: string },
+  ) {
+    return this.processesService.launchFromFile(file, {
+      converterType: body.converterType as 'pdf-to-md' | 'markitdown' | undefined,
+      extractImages: body.extractImages === 'true',
+    });
   }
 
   @Get()

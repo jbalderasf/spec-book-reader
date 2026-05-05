@@ -19,6 +19,15 @@
         "tsConfigPath": "libs/agent-trace/tsconfig.lib.json"
       }
     },
+    "claude": {
+      "type": "library",
+      "root": "libs/claude",
+      "entryFile": "index",
+      "sourceRoot": "libs/claude/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/claude/tsconfig.lib.json"
+      }
+    },
     "cli": {
       "type": "application",
       "root": "apps/cli",

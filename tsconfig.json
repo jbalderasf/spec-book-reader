@@ -28,6 +28,12 @@
       "sbr/agent-trace/*": [
         "libs/agent-trace/src/*"
       ],
+      "sbr/claude": [
+        "libs/claude/src"
+      ],
+      "sbr/claude/*": [
+        "libs/claude/src/*"
+      ],
       "sbr/core": [
         "libs/core/src"
       ],

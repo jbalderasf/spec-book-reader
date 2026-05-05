@@ -17,6 +17,8 @@ function renderStep(step: string, percentage: number): void {
 
 interface ReadSpecbookOptions {
   id?: string;
+  converter?: 'pdf-to-md' | 'markitdown';
+  extractImages?: boolean;
 }
 
 @Command({
@@ -40,12 +42,37 @@ export class ReadSpecbookCommand extends CommandRunner {
     return val;
   }
 
+  @Option({
+    flags: '--converter <type>',
+    description: 'Converter PDF a usar: pdf-to-md (default) o markitdown',
+  })
+  parseConverter(val: string): 'pdf-to-md' | 'markitdown' {
+    if (val !== 'pdf-to-md' && val !== 'markitdown') {
+      throw new Error(`Converter inválido: "${val}". Opciones: pdf-to-md, markitdown`);
+    }
+    return val;
+  }
+
+  @Option({
+    flags: '--extract-images',
+    description: 'Extraer imágenes embebidas (solo con --converter markitdown)',
+  })
+  parseExtractImages(): boolean {
+    return true;
+  }
+
   async run(passedParam: string[], options?: ReadSpecbookOptions): Promise<void> {
     const pdfUrl = passedParam[0];
     const resumeId = options?.id;
+    const converterType = options?.converter ?? 'pdf-to-md';
+    const extractImages = options?.extractImages ?? false;
 
     let jobData: Record<string, any>;
     let displayLabel: string;
+
+    const converterFields = converterType === 'markitdown'
+      ? { converterType, ...(extractImages ? { extractImages } : {}) }
+      : {};
 
     if (resumeId) {
       const outBase = path.resolve(process.cwd(), this.configService.get('OUT_PATH', 'out'));
@@ -57,7 +84,7 @@ export class ReadSpecbookCommand extends CommandRunner {
       } else if (pdfUrl) {
         console.log(`\n  No existe checkpoint para "${resumeId}". Reiniciando proceso desde PDF.\n`);
         displayLabel = `Procesando: ${pdfUrl}`;
-        jobData = { pdfUrl, overrideJobId: resumeId };
+        jobData = { pdfUrl, overrideJobId: resumeId, ...converterFields };
       } else {
         console.error(
           `\n  ✗ No existe checkpoint para el ID "${resumeId}". Proporciona también el archivo PDF.\n`,
@@ -67,7 +94,7 @@ export class ReadSpecbookCommand extends CommandRunner {
     } else if (pdfUrl) {
       const processId = crypto.randomUUID();
       displayLabel = `Procesando: ${pdfUrl}`;
-      jobData = { pdfUrl, overrideJobId: processId };
+      jobData = { pdfUrl, overrideJobId: processId, ...converterFields };
     } else {
       console.error('\n  ✗ Proporciona el archivo PDF o un ID de proceso con --id\n');
       process.exitCode = 1;

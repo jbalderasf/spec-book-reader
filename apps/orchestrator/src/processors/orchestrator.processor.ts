@@ -8,6 +8,7 @@ import { randomUUID } from 'crypto';
 import {
   ORCHESTRATOR_QUEUE,
   PDF_TO_MD_QUEUE,
+  MARKITDOWN_QUEUE,
   LLM_QUEUE,
   StateJobPayload,
 } from 'sbr/core';
@@ -21,17 +22,24 @@ export class OrchestratorProcessor extends WorkerHost {
     private readonly configService: ConfigService,
     private readonly processMonitor: ProcessMonitorService,
     @InjectQueue(PDF_TO_MD_QUEUE) private readonly pdfToMdQueue: Queue,
+    @InjectQueue(MARKITDOWN_QUEUE) private readonly markitdownQueue: Queue,
     @InjectQueue(LLM_QUEUE) private readonly llmQueue: Queue,
   ) {
     super();
   }
 
   async process(job: Job<StateJobPayload>): Promise<any> {
-    const { pdfUrl, resumeJobId, overrideJobId } = job.data.data as {
+    const { pdfUrl, resumeJobId, overrideJobId, converterType, extractImages } = job.data.data as {
       pdfUrl?: string;
       resumeJobId?: string;
       overrideJobId?: string;
+      converterType?: 'pdf-to-md' | 'markitdown';
+      extractImages?: boolean;
     };
+
+    const useMarkitdown = converterType === 'markitdown';
+    const converterQueue = useMarkitdown ? this.markitdownQueue : this.pdfToMdQueue;
+    const converterQueueName = useMarkitdown ? MARKITDOWN_QUEUE : PDF_TO_MD_QUEUE;
 
     let processId: string;
     let outputDir: string;
@@ -86,17 +94,20 @@ export class OrchestratorProcessor extends WorkerHost {
       }
 
       try {
+        const converterData: Record<string, unknown> = { filePath: pdfUrl, jobId: processId };
+        if (useMarkitdown && extractImages) converterData.extractImages = true;
+
         const step1Result = await this.runStep(
           job,
-          this.pdfToMdQueue,
-          { ...job.data, data: { filePath: pdfUrl, jobId: processId } },
+          converterQueue,
+          { ...job.data, data: converterData },
           'Procesando archivo pdf...',
           async (childJobId) => {
             await this.processMonitor
               .update(processId, {
                 currentStep: 'pdf-to-md',
                 currentJobId: childJobId,
-                currentQueue: PDF_TO_MD_QUEUE,
+                currentQueue: converterQueueName,
               })
               .catch((e: Error) => this.logger.warn(`processMonitor.update failed: ${e.message}`));
           },
