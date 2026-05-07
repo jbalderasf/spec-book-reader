@@ -4,6 +4,11 @@ Pipeline para extraer items FF&E de libros de especificaciones hoteleros en PDF.
 
 Convierte el PDF a Markdown, detecta el formato del documento y extrae cada item estructurado mediante LLM.
 
+**Documentación adicional:**
+- [`docs/extraction-agent.md`](docs/extraction-agent.md) — Referencia técnica del agente de extracción LangGraph
+- [`docs/websocket-api.md`](docs/websocket-api.md) — WebSocket events y guía de integración frontend
+- [`docs/specbook-formats.md`](docs/specbook-formats.md) — Análisis de formatos de specbooks (OCR, campos, señales)
+
 ---
 
 ## Requisitos
