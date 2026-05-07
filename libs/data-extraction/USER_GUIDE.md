@@ -13,7 +13,7 @@ No necesitas configurar nada para correrlo — el sistema lo invoca automáticam
 El proceso completo se inicia desde la CLI:
 
 ```bash
-npx ts-node -r tsconfig-paths/register apps/cli/src/main.ts read-specbook <ruta-al-pdf>
+npx nest start cli -- read-specbook <ruta-al-pdf>
 ```
 
 El sistema hace todo solo:
@@ -123,15 +123,30 @@ Si `errors.json` tiene muchos errores, puede indicar que el modelo de extracció
 REDIS_HOST=localhost
 REDIS_PORT=6379
 
-# Modelos LLM (opcionales — tienen valores por defecto)
-CALIBRATE_LLM_PROVIDER=openrouter
+# Converter de PDF — afecta el paso previo a la extracción
+PDF_CONVERTER_TYPE=markitdown    # pdf-to-md | markitdown
+
+# Modelos LLM — calibración (una sola llamada por documento)
+CALIBRATE_LLM_PROVIDER=openrouter    # openrouter | ollama | claude
 CALIBRATE_LLM_MODEL=nvidia/nemotron-3-super-120b-a12b:free
 
-EXTRACT_LLM_PROVIDER=ollama
+# Modelos LLM — extracción (una llamada por batch de páginas)
+EXTRACT_LLM_PROVIDER=ollama          # openrouter | ollama | claude
 EXTRACT_LLM_MODEL=llama3.2
+EXTRACT_BATCH_SIZE=1                 # páginas por llamada al LLM
+
+# Rango de páginas (opcional)
+# Si no se define, se procesan todas las páginas del documento
+# EXTRACT_PAGE_RANGES=1-50,80-100
 ```
 
-El modelo de **calibración** solo se llama una vez por documento (detecta el formato). El de **extracción** se llama por cada página válida — por defecto corre localmente con Ollama para mayor velocidad.
+El modelo de **calibración** solo se llama una vez por documento (detecta el formato). El de **extracción** se llama por cada batch de páginas válidas — por defecto corre localmente con Ollama para mayor velocidad.
+
+Los rangos de páginas también se pueden pasar directamente desde la CLI o el endpoint, sobreescribiendo el `.env`:
+
+```bash
+npx nest start cli -- read-specbook /ruta/al.pdf --page-ranges "1-50,80-100"
+```
 
 ---
 

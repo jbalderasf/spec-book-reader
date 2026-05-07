@@ -74,9 +74,20 @@ export class ExtractPageNode {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const response = await model.invoke(
-          [new SystemMessage(systemPrompt), new HumanMessage(userMessage)],
+          [
+            new SystemMessage({
+              content: [{ type: 'text', text: systemPrompt, cache_control: { type: 'ephemeral' } }],
+            }),
+            new HumanMessage(userMessage),
+          ],
           invokeOptions,
         );
+        const usage = response.response_metadata?.['usage'] as Record<string, number> | undefined;
+        if (usage) {
+          this.logger.debug(
+            `[ExtractPageNode] cache_read=${usage['cache_read_input_tokens'] ?? 0} cache_write=${usage['cache_creation_input_tokens'] ?? 0} input=${usage['input_tokens'] ?? 0}`,
+          );
+        }
         const content =
           typeof response.content === 'string'
             ? response.content

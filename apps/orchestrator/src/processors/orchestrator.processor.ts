@@ -29,11 +29,12 @@ export class OrchestratorProcessor extends WorkerHost {
   }
 
   async process(job: Job<StateJobPayload>): Promise<any> {
-    const { pdfUrl, resumeJobId, overrideJobId, converterType } = job.data.data as {
+    const { pdfUrl, resumeJobId, overrideJobId, converterType, pageRanges } = job.data.data as {
       pdfUrl?: string;
       resumeJobId?: string;
       overrideJobId?: string;
       converterType?: 'pdf-to-md' | 'markitdown';
+      pageRanges?: string;
     };
 
     const effectiveConverter =
@@ -131,10 +132,13 @@ export class OrchestratorProcessor extends WorkerHost {
     }
 
     try {
+      const llmData: Record<string, unknown> = { outputDir, sourceFile };
+      if (pageRanges) llmData.pageRanges = pageRanges;
+
       const step2Result = await this.runStep(
         job,
         this.llmQueue,
-        { ...job.data, data: { outputDir, sourceFile } },
+        { ...job.data, data: llmData },
         'Extrayendo datos...',
         async (childJobId) => {
           await this.processMonitor

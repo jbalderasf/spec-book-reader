@@ -75,6 +75,10 @@ export const ExtractionState = Annotation.Root({
     reducer: (_, v) => v,
     default: () => [],
   }),
+  pageRanges: Annotation<Array<[number, number]> | null>({
+    reducer: (_, v) => v,
+    default: () => null,
+  }),
 });
 
 export type ExtractionStateType = typeof ExtractionState.State;

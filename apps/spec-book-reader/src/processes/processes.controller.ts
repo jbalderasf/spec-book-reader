@@ -34,6 +34,9 @@ class UploadFileDto {
 
   @ApiPropertyOptional({ enum: ['pdf-to-md', 'markitdown'], description: 'Converter PDF a usar (default: PDF_CONVERTER_TYPE env var)' })
   converterType?: string;
+
+  @ApiPropertyOptional({ example: '1-10,25-30', description: 'Rangos de páginas a extraer. Sobreescribe EXTRACT_PAGE_RANGES del .env' })
+  pageRanges?: string;
 }
 
 class ProcessIdResponseDto {
@@ -61,10 +64,11 @@ export class ProcessesController {
   @UseInterceptors(FileInterceptor('file'))
   launchFromFile(
     @UploadedFile() file: Express.Multer.File,
-    @Body() body: { converterType?: string },
+    @Body() body: { converterType?: string; pageRanges?: string },
   ) {
     return this.processesService.launchFromFile(file, {
       converterType: body.converterType as 'pdf-to-md' | 'markitdown' | undefined,
+      pageRanges: body.pageRanges,
     });
   }
 

@@ -7,6 +7,16 @@ import { ExtractionGraph } from './agent/extraction.graph';
 import { DEFAULT_BATCH_SIZE, type ExtractionStateType } from './agent/extraction.state';
 import type { ExtractionResult, SpecbookItem } from './agent/types/extraction.types';
 
+function parsePageRanges(raw: string): Array<[number, number]> | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const ranges = trimmed.split(',').map((part) => {
+    const [a, b] = part.trim().split('-').map(Number);
+    return [a, b !== undefined && !isNaN(b) ? b : a] as [number, number];
+  });
+  return ranges.length > 0 ? ranges : null;
+}
+
 @Injectable()
 export class DataExtractionService {
   private readonly logger = new Logger(DataExtractionService.name);
@@ -22,6 +32,7 @@ export class DataExtractionService {
     jobOutputPath: string,
     sourceFile: string,
     onProgress: (percentage: number, message?: string) => void,
+    pageRangesOverride?: string,
   ): Promise<ExtractionResult> {
     const checkpointDir = path.join(jobOutputPath, 'extraction');
     const logsDir = path.join(jobOutputPath, 'logs');
@@ -32,6 +43,13 @@ export class DataExtractionService {
 
     const batchSize = Math.max(1, this.configService.get<number>('EXTRACT_BATCH_SIZE', DEFAULT_BATCH_SIZE));
     this.logger.log(`[DataExtractionService] Batch size: ${batchSize}`);
+
+    const rawRanges = pageRangesOverride ?? this.configService.get<string>('EXTRACT_PAGE_RANGES', '');
+    const pageRanges = parsePageRanges(rawRanges);
+    if (pageRanges) {
+      const source = pageRangesOverride ? 'param' : 'env';
+      this.logger.log(`[DataExtractionService] Page ranges (${source}): ${pageRanges.map(([s, e]) => `${s}-${e}`).join(', ')}`);
+    }
 
     let initialState: Partial<ExtractionStateType>;
     let isResuming = false;
@@ -63,6 +81,7 @@ export class DataExtractionService {
         skippedPages: checkpoint.skippedPages,
         checkpointDir,
         batchSize,
+        pageRanges,
       };
     } else {
       this.logger.log(`[DataExtractionService] Fresh extraction from "${jobOutputPath}"`);
@@ -72,6 +91,7 @@ export class DataExtractionService {
         isResuming: false,
         checkpointDir,
         batchSize,
+        pageRanges,
       };
     }
 

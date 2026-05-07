@@ -25,7 +25,7 @@ export class ProcessesService {
 
   async launchFromFile(
     file: Express.Multer.File,
-    opts?: { converterType?: 'pdf-to-md' | 'markitdown' },
+    opts?: { converterType?: 'pdf-to-md' | 'markitdown'; pageRanges?: string },
   ): Promise<{ processId: string }> {
     return this.launch({ pdfUrl: file.path, ...opts });
   }
@@ -37,12 +37,13 @@ export class ProcessesService {
     const effectiveConverter =
       dto.converterType ?? this.configService.get<string>('PDF_CONVERTER_TYPE', 'pdf-to-md');
     const converterFields = effectiveConverter !== 'pdf-to-md' ? { converterType: effectiveConverter } : {};
+    const pageRangesField = dto.pageRanges ? { pageRanges: dto.pageRanges } : {};
 
     const payload: StateJobPayload = {
       sessionId,
       channel: 'web',
       channelId: processId,
-      data: { pdfUrl: dto.pdfUrl, overrideJobId: processId, ...converterFields },
+      data: { pdfUrl: dto.pdfUrl, overrideJobId: processId, ...converterFields, ...pageRangesField },
     };
 
     const job = await this.orchQueue.add(ORCHESTRATOR_QUEUE, payload);

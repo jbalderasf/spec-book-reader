@@ -45,11 +45,24 @@ export class LoadPagesNode {
       }
     }
 
-    this.logger.log(`[LoadPagesNode] Loaded ${pages.length} pages from "${dir}"`);
+    const ranges = state.pageRanges;
+    const filteredPages = ranges
+      ? pages.filter(({ pageIndex }) =>
+          ranges.some(([start, end]) => pageIndex >= start && pageIndex <= end),
+        )
+      : pages;
+
+    if (ranges) {
+      this.logger.log(
+        `[LoadPagesNode] Page ranges filter: ${ranges.map(([s, e]) => `${s}-${e}`).join(', ')} — ${filteredPages.length}/${pages.length} pages selected`,
+      );
+    } else {
+      this.logger.log(`[LoadPagesNode] Loaded ${pages.length} pages from "${dir}"`);
+    }
 
     return {
-      pages,
-      totalPages: pages.length,
+      pages: filteredPages,
+      totalPages: filteredPages.length,
     };
   }
 }
