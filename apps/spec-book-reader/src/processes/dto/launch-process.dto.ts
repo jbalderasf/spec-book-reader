@@ -9,4 +9,7 @@ export class LaunchProcessDto {
 
   @ApiPropertyOptional({ example: '1-10,25-30', description: 'Rangos de páginas a extraer, separados por coma. Sobreescribe EXTRACT_PAGE_RANGES del .env' })
   pageRanges?: string;
+
+  @ApiPropertyOptional({ example: 'user-123', description: 'ID del usuario propietario del proceso' })
+  userId?: string;
 }

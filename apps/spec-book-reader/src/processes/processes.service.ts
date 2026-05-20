@@ -25,7 +25,7 @@ export class ProcessesService {
 
   async launchFromFile(
     file: Express.Multer.File,
-    opts?: { converterType?: 'pdf-to-md' | 'markitdown'; pageRanges?: string },
+    opts?: { converterType?: 'pdf-to-md' | 'markitdown'; pageRanges?: string; userId?: string },
   ): Promise<{ processId: string }> {
     return this.launch({ pdfUrl: file.path, ...opts });
   }
@@ -61,14 +61,17 @@ export class ProcessesService {
       channelId: processId,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
+      ...(dto.userId ? { userId: dto.userId } : {}),
     });
 
     this.gateway.broadcast('process:created', { processId });
     return { processId };
   }
 
-  async findAll(): Promise<ProcessState[]> {
-    return this.processMonitor.getAll();
+  async findAll(userId?: string): Promise<ProcessState[]> {
+    const all = await this.processMonitor.getAll();
+    if (!userId) return all;
+    return all.filter((p) => p.userId === userId);
   }
 
   async findOne(processId: string): Promise<ProcessState> {

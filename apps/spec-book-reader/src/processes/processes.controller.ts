@@ -5,6 +5,7 @@ import {
   Patch,
   Delete,
   Param,
+  Query,
   Body,
   HttpCode,
   UploadedFile,
@@ -20,6 +21,7 @@ import {
   ApiOperation,
   ApiResponse,
   ApiParam,
+  ApiQuery,
   ApiBody,
   ApiConsumes,
   ApiProperty,
@@ -37,6 +39,9 @@ class UploadFileDto {
 
   @ApiPropertyOptional({ example: '1-10,25-30', description: 'Rangos de páginas a extraer. Sobreescribe EXTRACT_PAGE_RANGES del .env' })
   pageRanges?: string;
+
+  @ApiPropertyOptional({ example: 'user-123', description: 'ID del usuario propietario del proceso' })
+  userId?: string;
 }
 
 class ProcessIdResponseDto {
@@ -64,18 +69,20 @@ export class ProcessesController {
   @UseInterceptors(FileInterceptor('file'))
   launchFromFile(
     @UploadedFile() file: Express.Multer.File,
-    @Body() body: { converterType?: string; pageRanges?: string },
+    @Body() body: { converterType?: string; pageRanges?: string; userId?: string },
   ) {
     return this.processesService.launchFromFile(file, {
       converterType: body.converterType as 'pdf-to-md' | 'markitdown' | undefined,
       pageRanges: body.pageRanges,
+      userId: body.userId,
     });
   }
 
   @Get()
-  @ApiOperation({ summary: 'Listar todos los procesos' })
-  findAll() {
-    return this.processesService.findAll();
+  @ApiOperation({ summary: 'Listar procesos (filtrar por user_id si se provee)' })
+  @ApiQuery({ name: 'user_id', required: false, description: 'Filtrar por usuario' })
+  findAll(@Query('user_id') userId?: string) {
+    return this.processesService.findAll(userId);
   }
 
   @Get(':id')
