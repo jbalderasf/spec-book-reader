@@ -32,7 +32,22 @@ SpecbookItem {
   fabric: { patternNumber, patternName, color, width, repeat, content, durability, groundcloth, railroad, fireRating, backing, finish, soilStainTreatment, totalQty, areaQty, bulkQty } | null,
   casegood: { finish, edgeDetail, baseMaterialFinish, comColDetails } | null,
   pages: number[],
-  sourceFile: string | null
+  sourceFile: string | null,
+  // Budget fields — extraer cuando aparezcan en el spec
+  controlNo: string | null,        // número de control del item (solo dígitos, máx 8)
+  alphaControlNo: string | null,   // sufijo alfanumérico del control (máx 5 chars)
+  uomCode: string | null,          // unidad de medida: "EA", "LF", "SF", "PR", etc.
+  unitPrice: number | null,        // precio unitario
+  specPrice: number | null,        // precio de lista del spec/catálogo
+  currencyCode: string | null,     // código ISO 4217 (ej. "USD")
+  lineItemInstruction: string | null, // instrucciones especiales del item
+  leadTime: string | null,         // tiempo de entrega en semanas ("0"–"99")
+  freight: boolean,                // incluye flete (default true)
+  taxable: boolean,                // sujeto a impuesto (default true)
+  purchaseFee: boolean,            // aplica tarifa de compra (default true)
+  allowance: boolean,              // es allowance (default false)
+  commodityHint: string | null,    // tipo de categoría: "FF&E", "OS&E", etc.
+  confidence: number               // confianza de extracción 0.0–1.0
 }`;
 
 export function buildExtractionSystemPrompt(formatDescriptor: FormatDescriptor): string {

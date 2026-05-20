@@ -1,4 +1,6 @@
-export type ProcessStatus = 'running' | 'paused' | 'cancelled' | 'completed' | 'failed';
+import type { BudgetContext } from 'sbr/core';
+
+export type ProcessStatus = 'pending' | 'running' | 'paused' | 'cancelled' | 'completed' | 'failed';
 export type ProcessStep = 'pdf-to-md' | 'llm';
 
 export interface ProcessState {
@@ -17,4 +19,9 @@ export interface ProcessState {
   updatedAt: string;
   error?: string;
   lastProgress?: { step: string; percentage: number };
+  userId?: string;
+  originalName?: string;
+  budgetContext?: BudgetContext;
+  itemCount?: number | null;
+  completedAt?: string | null;
 }

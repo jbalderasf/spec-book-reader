@@ -80,6 +80,21 @@ export interface SpecbookItem {
   casegood: CasegoodSpec | null;
   pages: number[];
   sourceFile: string | null;
+  // Budget extraction fields
+  controlNo: string | null;
+  alphaControlNo: string | null;
+  uomCode: string | null;
+  unitPrice: number | null;
+  specPrice: number | null;
+  currencyCode: string | null;
+  lineItemInstruction: string | null;
+  leadTime: string | null;
+  freight: boolean;
+  taxable: boolean;
+  purchaseFee: boolean;
+  allowance: boolean;
+  commodityHint: string | null;
+  confidence: number;
 }
 
 export type PartialSpecbookItem = Partial<SpecbookItem> & { pages: number[] };

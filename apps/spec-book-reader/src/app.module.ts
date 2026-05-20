@@ -5,6 +5,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { ProcessMonitorModule } from 'sbr/process-monitor';
 import { ProcessesModule } from './processes/processes.module';
+import { FilesModule } from './files/files.module';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { ProcessesModule } from './processes/processes.module';
     }),
     ProcessMonitorModule,
     ProcessesModule,
+    FilesModule,
   ],
   controllers: [AppController],
   providers: [AppService],

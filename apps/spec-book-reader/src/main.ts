@@ -12,6 +12,7 @@ async function bootstrap() {
       'API para lanzar, monitorear y controlar procesos de extracción de spec books',
     )
     .setVersion('1.0')
+    .addBearerAuth()
     .build();
 
   const document = SwaggerModule.createDocument(app, config);

@@ -9,6 +9,7 @@ import { deduplicateItems } from 'sbr/data-extraction';
 import type { SpecbookItem, ExtractionCheckpoint } from 'sbr/data-extraction';
 
 const STATUS_ICON: Record<ProcessStatus, string> = {
+  pending: '⏳',
   running: '▶',
   paused: '⏸',
   cancelled: '✗',
