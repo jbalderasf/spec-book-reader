@@ -1,11 +1,9 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { BullModule } from '@nestjs/bullmq';
 import { MulterModule } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { randomUUID } from 'crypto';
 import { mkdirSync } from 'fs';
-import { ORCHESTRATOR_QUEUE } from 'sbr/core';
 import { ProcessMonitorModule } from 'sbr/process-monitor';
 import { FilesController } from './files.controller';
 import { FilesService } from './files.service';
@@ -15,7 +13,6 @@ import { FilesBridgeService } from './files.bridge.service';
 @Module({
   imports: [
     ProcessMonitorModule,
-    BullModule.registerQueue({ name: ORCHESTRATOR_QUEUE }),
     MulterModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => {

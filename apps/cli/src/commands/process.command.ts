@@ -1,9 +1,9 @@
 import { Command, CommandRunner, SubCommand } from 'nest-commander';
-import { InjectQueue } from '@nestjs/bullmq';
-import { Queue } from 'bullmq';
+import { AmqpConnection } from '@golevelup/nestjs-rabbitmq';
+import { randomUUID } from 'crypto';
 import { promises as fs } from 'fs';
 import * as path from 'path';
-import { ORCHESTRATOR_QUEUE, PDF_TO_MD_QUEUE, LLM_QUEUE, StateJobPayload } from 'sbr/core';
+import { ORCHESTRATOR_QUEUE, StateJobPayload } from 'sbr/core';
 import { ProcessMonitorService, ProcessState, ProcessStatus } from 'sbr/process-monitor';
 import { deduplicateItems } from 'sbr/data-extraction';
 import type { SpecbookItem, ExtractionCheckpoint } from 'sbr/data-extraction';
@@ -26,31 +26,6 @@ function formatAge(iso: string): string {
   if (ms < 60_000) return `${Math.round(ms / 1000)}s`;
   if (ms < 3_600_000) return `${Math.round(ms / 60_000)}m`;
   return `${Math.round(ms / 3_600_000)}h`;
-}
-
-function resolveQueue(
-  name: string | null,
-  orchQueue: Queue,
-  pdfQueue: Queue,
-  llmQueue: Queue,
-): Queue | null {
-  if (!name) return null;
-  const map: Record<string, Queue> = {
-    [ORCHESTRATOR_QUEUE]: orchQueue,
-    [PDF_TO_MD_QUEUE]: pdfQueue,
-    [LLM_QUEUE]: llmQueue,
-  };
-  return map[name] ?? null;
-}
-
-async function cancelBullMqJob(queue: Queue, jobId: string): Promise<void> {
-  const job = await queue.getJob(jobId);
-  if (!job) return;
-  try {
-    await job.remove();
-  } catch {
-    await (job as any).remove({ force: true });
-  }
 }
 
 // ── List ──────────────────────────────────────────────────────────────────────
@@ -130,16 +105,11 @@ function printState(s: ProcessState): void {
 
 @SubCommand({
   name: 'pause',
-  description: 'Pausa un proceso cancelando su worker actual',
+  description: 'Pausa un proceso (marcado cooperativo — el worker termina su paso actual)',
   arguments: '<processId>',
 })
 export class ProcessPauseCommand extends CommandRunner {
-  constructor(
-    private readonly processMonitor: ProcessMonitorService,
-    @InjectQueue(ORCHESTRATOR_QUEUE) private readonly orchQueue: Queue,
-    @InjectQueue(PDF_TO_MD_QUEUE) private readonly pdfQueue: Queue,
-    @InjectQueue(LLM_QUEUE) private readonly llmQueue: Queue,
-  ) {
+  constructor(private readonly processMonitor: ProcessMonitorService) {
     super();
   }
 
@@ -157,24 +127,13 @@ export class ProcessPauseCommand extends CommandRunner {
       process.exit(1);
     }
 
-    if (state.currentJobId && state.currentQueue) {
-      const queue = resolveQueue(state.currentQueue, this.orchQueue, this.pdfQueue, this.llmQueue);
-      if (queue) {
-        await cancelBullMqJob(queue, state.currentJobId);
-      }
-    }
-
-    if (state.orchestratorJobId) {
-      await cancelBullMqJob(this.orchQueue, state.orchestratorJobId);
-    }
-
     await this.processMonitor.update(processId, {
       status: 'paused',
       currentJobId: null,
       currentQueue: null,
     });
 
-    console.log(`\n  ⏸  Proceso "${processId}" pausado.`);
+    console.log(`\n  ⏸  Proceso "${processId}" marcado como pausado.`);
     if (state.currentStep) console.log(`  Reanudará desde: ${state.currentStep}`);
     console.log('');
     process.exit(0);
@@ -191,7 +150,7 @@ export class ProcessPauseCommand extends CommandRunner {
 export class ProcessResumeCommand extends CommandRunner {
   constructor(
     private readonly processMonitor: ProcessMonitorService,
-    @InjectQueue(ORCHESTRATOR_QUEUE) private readonly orchQueue: Queue,
+    private readonly amqpConnection: AmqpConnection,
   ) {
     super();
   }
@@ -210,8 +169,6 @@ export class ProcessResumeCommand extends CommandRunner {
       process.exit(1);
     }
 
-    // If outputDir is set, pdf-to-md already completed — resume from llm step.
-    // Otherwise re-run from pdf-to-md with the same processId (overrideJobId).
     let jobData: Record<string, any>;
     let resumeLabel: string;
 
@@ -227,6 +184,7 @@ export class ProcessResumeCommand extends CommandRunner {
       resumeLabel = 'Reanudando desde conversión PDF';
     }
 
+    const orchJobId = randomUUID();
     const payload: StateJobPayload = {
       sessionId: state.sessionId,
       channel: state.channel as 'cli' | 'web',
@@ -234,16 +192,19 @@ export class ProcessResumeCommand extends CommandRunner {
       data: jobData,
     };
 
-    const job = await this.orchQueue.add(ORCHESTRATOR_QUEUE, payload);
+    await this.amqpConnection.publish('', ORCHESTRATOR_QUEUE, payload, {
+      correlationId: orchJobId,
+      persistent: true,
+    });
 
     await this.processMonitor.update(processId, {
       status: 'running',
-      orchestratorJobId: job.id!,
+      orchestratorJobId: orchJobId,
     });
 
     console.log(`\n  ▶  ${resumeLabel}`);
     console.log(`  Proceso:  ${processId}`);
-    console.log(`  Job:      ${job.id}`);
+    console.log(`  Job:      ${orchJobId}`);
     console.log('');
     process.exit(0);
   }
@@ -253,16 +214,11 @@ export class ProcessResumeCommand extends CommandRunner {
 
 @SubCommand({
   name: 'cancel',
-  description: 'Cancela un proceso y elimina sus workers activos',
+  description: 'Cancela un proceso (marcado cooperativo — el worker termina su paso actual)',
   arguments: '<processId>',
 })
 export class ProcessCancelCommand extends CommandRunner {
-  constructor(
-    private readonly processMonitor: ProcessMonitorService,
-    @InjectQueue(ORCHESTRATOR_QUEUE) private readonly orchQueue: Queue,
-    @InjectQueue(PDF_TO_MD_QUEUE) private readonly pdfQueue: Queue,
-    @InjectQueue(LLM_QUEUE) private readonly llmQueue: Queue,
-  ) {
+  constructor(private readonly processMonitor: ProcessMonitorService) {
     super();
   }
 
@@ -278,17 +234,6 @@ export class ProcessCancelCommand extends CommandRunner {
     if (state.status === 'cancelled') {
       console.log(`\n  El proceso ya está cancelado.\n`);
       process.exit(0);
-    }
-
-    if (state.currentJobId && state.currentQueue) {
-      const queue = resolveQueue(state.currentQueue, this.orchQueue, this.pdfQueue, this.llmQueue);
-      if (queue) {
-        await cancelBullMqJob(queue, state.currentJobId);
-      }
-    }
-
-    if (state.orchestratorJobId) {
-      await cancelBullMqJob(this.orchQueue, state.orchestratorJobId);
     }
 
     await this.processMonitor.update(processId, {
@@ -394,7 +339,7 @@ export class ProcessCommand extends CommandRunner {
   Subcomandos:
     list                    Lista todos los procesos registrados
     status <processId>      Muestra estado detallado de un proceso
-    pause <processId>       Pausa un proceso (cancela worker actual)
+    pause <processId>       Pausa un proceso (marcado cooperativo)
     resume <processId>      Reanuda un proceso pausado
     cancel <processId>      Cancela definitivamente un proceso
     dedup <processId>       Deduplica items extraídos (merge por itemId)

@@ -1,12 +1,11 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
-import { InjectQueue } from '@nestjs/bullmq';
-import { Queue } from 'bullmq';
+import { AmqpConnection } from '@golevelup/nestjs-rabbitmq';
 import { randomUUID } from 'crypto';
 import { existsSync } from 'fs';
 import { readFile } from 'fs/promises';
 import { join } from 'path';
 import { ConfigService } from '@nestjs/config';
-import { ORCHESTRATOR_QUEUE, PDF_TO_MD_QUEUE, LLM_QUEUE, MARKITDOWN_QUEUE, StateJobPayload } from 'sbr/core';
+import { ORCHESTRATOR_QUEUE, StateJobPayload } from 'sbr/core';
 import { ProcessMonitorService, ProcessState } from 'sbr/process-monitor';
 import { ProcessesGateway } from './processes.gateway';
 import { LaunchProcessDto } from './dto/launch-process.dto';
@@ -17,10 +16,7 @@ export class ProcessesService {
     private readonly configService: ConfigService,
     private readonly processMonitor: ProcessMonitorService,
     private readonly gateway: ProcessesGateway,
-    @InjectQueue(ORCHESTRATOR_QUEUE) private readonly orchQueue: Queue,
-    @InjectQueue(PDF_TO_MD_QUEUE) private readonly pdfQueue: Queue,
-    @InjectQueue(LLM_QUEUE) private readonly llmQueue: Queue,
-    @InjectQueue(MARKITDOWN_QUEUE) private readonly markitdownQueue: Queue,
+    private readonly amqpConnection: AmqpConnection,
   ) {}
 
   async launchFromFile(
@@ -33,6 +29,7 @@ export class ProcessesService {
   async launch(dto: LaunchProcessDto): Promise<{ processId: string }> {
     const processId = randomUUID();
     const sessionId = randomUUID();
+    const orchJobId = randomUUID();
 
     const effectiveConverter =
       dto.converterType ?? this.configService.get<string>('PDF_CONVERTER_TYPE', 'pdf-to-md');
@@ -46,11 +43,9 @@ export class ProcessesService {
       data: { pdfUrl: dto.pdfUrl, overrideJobId: processId, ...converterFields, ...pageRangesField },
     };
 
-    const job = await this.orchQueue.add(ORCHESTRATOR_QUEUE, payload);
-
     await this.processMonitor.save({
       processId,
-      orchestratorJobId: job.id!,
+      orchestratorJobId: orchJobId,
       status: 'running',
       currentStep: null,
       currentJobId: null,
@@ -62,6 +57,11 @@ export class ProcessesService {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       ...(dto.userId ? { userId: dto.userId } : {}),
+    });
+
+    await this.amqpConnection.publish('', ORCHESTRATOR_QUEUE, payload, {
+      correlationId: orchJobId,
+      persistent: true,
     });
 
     this.gateway.broadcast('process:created', { processId });
@@ -87,14 +87,6 @@ export class ProcessesService {
       throw new BadRequestException(
         `No se puede pausar: estado actual es "${state.status}"`,
       );
-    }
-
-    if (state.currentJobId && state.currentQueue) {
-      await this.cancelBullMqJob(this.resolveQueue(state.currentQueue), state.currentJobId);
-    }
-
-    if (state.orchestratorJobId) {
-      await this.cancelBullMqJob(this.orchQueue, state.orchestratorJobId);
     }
 
     return this.processMonitor.update(processId, {
@@ -124,6 +116,7 @@ export class ProcessesService {
       jobData = { pdfUrl: state.pdfUrl, overrideJobId: processId };
     }
 
+    const orchJobId = randomUUID();
     const payload: StateJobPayload = {
       sessionId: state.sessionId,
       channel: state.channel as 'web' | 'cli',
@@ -131,11 +124,14 @@ export class ProcessesService {
       data: jobData,
     };
 
-    const job = await this.orchQueue.add(ORCHESTRATOR_QUEUE, payload);
+    await this.amqpConnection.publish('', ORCHESTRATOR_QUEUE, payload, {
+      correlationId: orchJobId,
+      persistent: true,
+    });
 
     return this.processMonitor.update(processId, {
       status: 'running',
-      orchestratorJobId: job.id!,
+      orchestratorJobId: orchJobId,
     });
   }
 
@@ -144,14 +140,6 @@ export class ProcessesService {
 
     if (state.status === 'cancelled') {
       return state;
-    }
-
-    if (state.currentJobId && state.currentQueue) {
-      await this.cancelBullMqJob(this.resolveQueue(state.currentQueue), state.currentJobId);
-    }
-
-    if (state.orchestratorJobId) {
-      await this.cancelBullMqJob(this.orchQueue, state.orchestratorJobId);
     }
 
     return this.processMonitor.update(processId, {
@@ -183,25 +171,5 @@ export class ProcessesService {
     const state = await this.findOne(processId);
     if (!state.pdfUrl) throw new NotFoundException('Este proceso no tiene PDF asociado');
     return state.pdfUrl;
-  }
-
-  private resolveQueue(queueName: string): Queue {
-    const map: Record<string, Queue> = {
-      [ORCHESTRATOR_QUEUE]: this.orchQueue,
-      [PDF_TO_MD_QUEUE]: this.pdfQueue,
-      [LLM_QUEUE]: this.llmQueue,
-      [MARKITDOWN_QUEUE]: this.markitdownQueue,
-    };
-    return map[queueName] ?? this.orchQueue;
-  }
-
-  private async cancelBullMqJob(queue: Queue, jobId: string): Promise<void> {
-    const job = await queue.getJob(jobId);
-    if (!job) return;
-    try {
-      await job.remove();
-    } catch {
-      await (job as any).remove({ force: true });
-    }
   }
 }

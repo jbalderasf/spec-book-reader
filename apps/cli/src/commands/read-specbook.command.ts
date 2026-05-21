@@ -1,8 +1,8 @@
 import { Command, CommandRunner, Option } from 'nest-commander';
-import { InjectQueue } from '@nestjs/bullmq';
-import { Queue, QueueEvents } from 'bullmq';
+import { AmqpConnection } from '@golevelup/nestjs-rabbitmq';
 import { existsSync } from 'fs';
 import * as path from 'path';
+import { randomUUID } from 'crypto';
 import { ORCHESTRATOR_QUEUE, StateJobPayload } from 'sbr/core';
 import { ConfigService } from '@nestjs/config';
 
@@ -29,7 +29,7 @@ interface ReadSpecbookOptions {
 export class ReadSpecbookCommand extends CommandRunner {
   constructor(
     private readonly configService: ConfigService,
-    @InjectQueue(ORCHESTRATOR_QUEUE) private readonly orchestratorQueue: Queue,
+    private readonly amqpConnection: AmqpConnection,
   ) {
     super();
   }
@@ -93,7 +93,7 @@ export class ReadSpecbookCommand extends CommandRunner {
         return;
       }
     } else if (pdfUrl) {
-      const processId = crypto.randomUUID();
+      const processId = randomUUID();
       displayLabel = `Procesando: ${pdfUrl}`;
       jobData = { pdfUrl, overrideJobId: processId, ...converterFields, ...pageRangesField };
     } else {
@@ -102,71 +102,73 @@ export class ReadSpecbookCommand extends CommandRunner {
       return;
     }
 
-    const connection = {
-      host: this.configService.get<string>('REDIS_HOST', 'localhost'),
-      port: this.configService.get<number>('REDIS_PORT', 6379),
-    };
-
-    const queueEvents = new QueueEvents(ORCHESTRATOR_QUEUE, { connection });
+    const orchJobId = randomUUID();
 
     const payload: StateJobPayload = {
-      sessionId: crypto.randomUUID(),
+      sessionId: randomUUID(),
       channel: 'cli',
-      channelId: crypto.randomUUID(),
+      channelId: randomUUID(),
       data: jobData,
     };
 
     console.log(`\n  ${displayLabel}\n`);
-    const job = await this.orchestratorQueue.add(ORCHESTRATOR_QUEUE, payload);
+
+    await this.amqpConnection.publish('', ORCHESTRATOR_QUEUE, payload, {
+      correlationId: orchJobId,
+      persistent: true,
+    });
 
     let currentStep = '';
     renderStep('Iniciando…', 0);
 
+    const ch = this.amqpConnection.managedChannel;
+    const { queue: eventQ } = await ch.assertQueue('', { exclusive: true, autoDelete: true });
+    await ch.bindQueue(eventQ, 'job-events', `${orchJobId}.progress`);
+    await ch.bindQueue(eventQ, 'job-events', `${orchJobId}.completed`);
+    await ch.bindQueue(eventQ, 'job-events', `${orchJobId}.failed`);
+
     await new Promise<void>((resolve, reject) => {
-      queueEvents.on('progress', ({ jobId, data }) => {
-        if (jobId !== job.id) return;
-        const { percentage, step } = data as { percentage: number; step: string };
-
-        if (currentStep !== '' && step !== currentStep) {
-          process.stdout.write('\n');
-        }
-        currentStep = step;
-        renderStep(step, percentage);
-      });
-
-      queueEvents.on('completed', ({ jobId, returnvalue }) => {
-        if (jobId !== job.id) return;
-        process.stdout.write('\n');
-
+      void ch.consume(eventQ, (msg) => {
+        if (!msg) return;
+        ch.ack(msg);
+        const routingKey = msg.fields.routingKey;
+        let data: any;
         try {
-          const result = JSON.parse(returnvalue) as {
-            outputDir?: string;
-            totalPages?: number;
-            items?: unknown[];
-            pagesProcessed?: number;
-            skippedPages?: number;
-          };
-          console.log(`\n  ✓ Procesamiento completado`);
-          if (result.outputDir) console.log(`  Directorio:  ${result.outputDir}`);
-          if (result.totalPages) console.log(`  Páginas:     ${result.totalPages}`);
-          if (result.items !== undefined) console.log(`  Items:       ${result.items.length}`);
-          if (result.pagesProcessed !== undefined)
-            console.log(`  Procesadas:  ${result.pagesProcessed}`);
-          if (result.skippedPages !== undefined)
-            console.log(`  Omitidas:    ${result.skippedPages}`);
+          data = JSON.parse(msg.content.toString());
         } catch {
-          console.log(`\n  ✓ Procesamiento completado`);
+          return;
         }
-        console.log('');
 
-        void queueEvents.close().then(resolve);
-      });
-
-      queueEvents.on('failed', ({ jobId, failedReason }) => {
-        if (jobId !== job.id) return;
-        process.stdout.write('\n');
-        console.error(`\n  ✗ Error: ${failedReason}`);
-        void queueEvents.close().then(() => reject(new Error(failedReason)));
+        if (routingKey.endsWith('.progress')) {
+          const { percentage, step } = data as { percentage: number; step: string };
+          if (currentStep !== '' && step !== currentStep) {
+            process.stdout.write('\n');
+          }
+          currentStep = step;
+          renderStep(step, percentage);
+        } else if (routingKey.endsWith('.completed')) {
+          process.stdout.write('\n');
+          const result = (data as { result?: any })?.result ?? data;
+          try {
+            console.log(`\n  ✓ Procesamiento completado`);
+            if (result.outputDir) console.log(`  Directorio:  ${result.outputDir}`);
+            if (result.totalPages) console.log(`  Páginas:     ${result.totalPages}`);
+            if (result.items !== undefined) console.log(`  Items:       ${result.items.length}`);
+            if (result.pagesProcessed !== undefined)
+              console.log(`  Procesadas:  ${result.pagesProcessed}`);
+            if (result.skippedPages !== undefined)
+              console.log(`  Omitidas:    ${result.skippedPages}`);
+          } catch {
+            console.log(`\n  ✓ Procesamiento completado`);
+          }
+          console.log('');
+          resolve();
+        } else if (routingKey.endsWith('.failed')) {
+          process.stdout.write('\n');
+          const reason = (data as { reason?: string })?.reason ?? 'Unknown error';
+          console.error(`\n  ✗ Error: ${reason}`);
+          reject(new Error(reason));
+        }
       });
     });
   }

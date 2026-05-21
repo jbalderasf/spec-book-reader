@@ -1,107 +1,60 @@
 import { Command, CommandRunner, Option, SubCommand } from 'nest-commander';
-import { InjectQueue } from '@nestjs/bullmq';
-import { Queue } from 'bullmq';
-import { ORCHESTRATOR_QUEUE, PDF_TO_MD_QUEUE, LLM_QUEUE } from 'sbr/core';
+import { ProcessMonitorService, ProcessStatus } from 'sbr/process-monitor';
 
-type JobStatus = 'active' | 'waiting' | 'delayed' | 'paused' | 'failed' | 'completed';
+const STATUS_ICON: Record<ProcessStatus, string> = {
+  pending: '⏳',
+  running: '▶',
+  paused: '⏸',
+  cancelled: '✗',
+  completed: '✓',
+  failed: '✗',
+};
 
-const ALL_QUEUES = [ORCHESTRATOR_QUEUE, PDF_TO_MD_QUEUE, LLM_QUEUE] as const;
-const LIVE_STATUSES: JobStatus[] = ['active', 'waiting', 'delayed', 'paused'];
-
-function formatAge(timestamp: number): string {
-  const ms = Date.now() - timestamp;
+function formatAge(iso: string): string {
+  const ms = Date.now() - new Date(iso).getTime();
   if (ms < 60_000) return `${Math.round(ms / 1000)}s`;
   if (ms < 3_600_000) return `${Math.round(ms / 60_000)}m`;
   return `${Math.round(ms / 3_600_000)}h`;
 }
 
-function resolveQueue(
-  name: string,
-  orchQueue: Queue,
-  pdfQueue: Queue,
-  llmQueue: Queue,
-): Queue | null {
-  const map: Record<string, Queue> = {
-    [ORCHESTRATOR_QUEUE]: orchQueue,
-    [PDF_TO_MD_QUEUE]: pdfQueue,
-    [LLM_QUEUE]: llmQueue,
-  };
-  return map[name] ?? null;
-}
-
 // ── List ──────────────────────────────────────────────────────────────────────
 
 interface ListOptions {
-  queue?: string;
-  all?: boolean;
+  status?: string;
 }
 
-@SubCommand({ name: 'list', description: 'Muestra jobs activos en todas las colas' })
+@SubCommand({ name: 'list', description: 'Muestra procesos activos desde el process monitor' })
 export class JobsListCommand extends CommandRunner {
-  constructor(
-    @InjectQueue(ORCHESTRATOR_QUEUE) private readonly orchQueue: Queue,
-    @InjectQueue(PDF_TO_MD_QUEUE) private readonly pdfQueue: Queue,
-    @InjectQueue(LLM_QUEUE) private readonly llmQueue: Queue,
-  ) {
+  constructor(private readonly processMonitor: ProcessMonitorService) {
     super();
   }
 
-  @Option({ flags: '-q, --queue <name>', description: 'Filtrar por cola (orchestrator|pdf-to-md|llm)' })
-  parseQueue(val: string): string {
+  @Option({ flags: '-s, --status <status>', description: 'Filtrar por estado (running|paused|completed|failed|cancelled)' })
+  parseStatus(val: string): string {
     return val;
   }
 
-  @Option({ flags: '-a, --all', description: 'Incluir jobs completados y fallidos' })
-  parseAll(): boolean {
-    return true;
-  }
-
   async run(_: string[], options?: ListOptions): Promise<void> {
-    const queues: Record<string, Queue> = {
-      [ORCHESTRATOR_QUEUE]: this.orchQueue,
-      [PDF_TO_MD_QUEUE]: this.pdfQueue,
-      [LLM_QUEUE]: this.llmQueue,
-    };
+    const all = await this.processMonitor.getAll();
+    const filtered = options?.status
+      ? all.filter((p) => p.status === options.status)
+      : all.filter((p) => p.status === 'running' || p.status === 'paused');
 
-    const statuses: JobStatus[] = options?.all
-      ? ['active', 'waiting', 'delayed', 'paused', 'failed', 'completed']
-      : LIVE_STATUSES;
+    if (filtered.length === 0) {
+      console.log('\n  (sin procesos activos)\n');
+      process.exit(0);
+    }
 
-    const targets = options?.queue ? [options.queue] : ALL_QUEUES;
+    console.log(`\n  ${'ID'.padEnd(38)} ${'Estado'.padEnd(12)} ${'Paso'.padEnd(14)} Edad`);
+    console.log(`  ${'─'.repeat(74)}`);
 
-    for (const name of targets) {
-      const queue = queues[name];
-      if (!queue) {
-        console.error(`  Cola desconocida: ${name}`);
-        continue;
-      }
-
-      const [isPaused, workers, jobs] = await Promise.all([
-        queue.isPaused(),
-        queue.getWorkers(),
-        queue.getJobs(statuses, 0, 100),
-      ]);
-
-      const pauseLabel = isPaused ? ' [PAUSADA]' : '';
-      console.log(`\nCola: ${name}${pauseLabel}  |  Workers: ${workers.length}`);
-
-      if (jobs.length === 0) {
-        console.log('  (vacía)');
-        continue;
-      }
-
-      console.log(`  ${'ID'.padEnd(24)} ${'Estado'.padEnd(12)} ${'Prog'.padEnd(8)} Edad`);
-      console.log(`  ${'─'.repeat(54)}`);
-
-      for (const job of jobs) {
-        const state = await job.getState();
-        const progress = typeof job.progress === 'number' ? `${job.progress}%` : '-';
-        const age = formatAge(job.timestamp);
-        const failSuffix = state === 'failed' ? `  ✗ ${(job.failedReason ?? '').slice(0, 40)}` : '';
-        console.log(
-          `  ${(job.id ?? '').padEnd(24)} ${state.padEnd(12)} ${progress.padEnd(8)} ${age}${failSuffix}`,
-        );
-      }
+    for (const p of filtered) {
+      const icon = STATUS_ICON[p.status] ?? '?';
+      const step = p.currentStep ?? '-';
+      const age = formatAge(p.createdAt);
+      console.log(
+        `  ${p.processId.padEnd(38)} ${(icon + ' ' + p.status).padEnd(12)} ${step.padEnd(14)} ${age}`,
+      );
     }
 
     console.log('');
@@ -113,28 +66,13 @@ export class JobsListCommand extends CommandRunner {
 
 @SubCommand({
   name: 'pause',
-  description: 'Pausa una cola (workers dejan de tomar nuevos jobs)',
+  description: 'Pausa una cola vía RabbitMQ Management UI',
   arguments: '<queue>',
 })
 export class JobsPauseCommand extends CommandRunner {
-  constructor(
-    @InjectQueue(ORCHESTRATOR_QUEUE) private readonly orchQueue: Queue,
-    @InjectQueue(PDF_TO_MD_QUEUE) private readonly pdfQueue: Queue,
-    @InjectQueue(LLM_QUEUE) private readonly llmQueue: Queue,
-  ) {
-    super();
-  }
-
   async run(passedParam: string[]): Promise<void> {
-    const name = passedParam[0];
-    const queue = resolveQueue(name, this.orchQueue, this.pdfQueue, this.llmQueue);
-    if (!queue) {
-      console.error(`  Cola desconocida: ${name}. Opciones: orchestrator | pdf-to-md | llm`);
-      process.exit(1);
-    }
-
-    await queue.pause();
-    console.log(`\n  ⏸  Cola "${name}" pausada.\n`);
+    console.log(`\n  Para pausar la cola "${passedParam[0]}", usa RabbitMQ Management UI:`);
+    console.log(`  http://localhost:15672  →  Queues → ${passedParam[0]} → Actions → Suspend\n`);
     process.exit(0);
   }
 }
@@ -143,28 +81,13 @@ export class JobsPauseCommand extends CommandRunner {
 
 @SubCommand({
   name: 'resume',
-  description: 'Reanuda una cola pausada',
+  description: 'Reanuda una cola vía RabbitMQ Management UI',
   arguments: '<queue>',
 })
 export class JobsResumeCommand extends CommandRunner {
-  constructor(
-    @InjectQueue(ORCHESTRATOR_QUEUE) private readonly orchQueue: Queue,
-    @InjectQueue(PDF_TO_MD_QUEUE) private readonly pdfQueue: Queue,
-    @InjectQueue(LLM_QUEUE) private readonly llmQueue: Queue,
-  ) {
-    super();
-  }
-
   async run(passedParam: string[]): Promise<void> {
-    const name = passedParam[0];
-    const queue = resolveQueue(name, this.orchQueue, this.pdfQueue, this.llmQueue);
-    if (!queue) {
-      console.error(`  Cola desconocida: ${name}. Opciones: orchestrator | pdf-to-md | llm`);
-      process.exit(1);
-    }
-
-    await queue.resume();
-    console.log(`\n  ▶  Cola "${name}" reanudada.\n`);
+    console.log(`\n  Para reanudar la cola "${passedParam[0]}", usa RabbitMQ Management UI:`);
+    console.log(`  http://localhost:15672  →  Queues → ${passedParam[0]} → Actions → Resume\n`);
     process.exit(0);
   }
 }
@@ -173,68 +96,47 @@ export class JobsResumeCommand extends CommandRunner {
 
 interface CancelOptions {
   queue: string;
-  force?: boolean;
 }
 
 @SubCommand({
   name: 'cancel',
-  description: 'Cancela y elimina un job específico',
-  arguments: '<jobId>',
+  description: 'Cancela un proceso por processId',
+  arguments: '<processId>',
 })
 export class JobsCancelCommand extends CommandRunner {
-  constructor(
-    @InjectQueue(ORCHESTRATOR_QUEUE) private readonly orchQueue: Queue,
-    @InjectQueue(PDF_TO_MD_QUEUE) private readonly pdfQueue: Queue,
-    @InjectQueue(LLM_QUEUE) private readonly llmQueue: Queue,
-  ) {
+  constructor(private readonly processMonitor: ProcessMonitorService) {
     super();
   }
 
   @Option({
     flags: '-q, --queue <name>',
-    description: 'Cola donde buscar el job (requerido)',
-    required: true,
+    description: 'Ignorado — solo por compatibilidad',
   })
   parseQueue(val: string): string {
     return val;
   }
 
-  @Option({
-    flags: '-f, --force',
-    description: 'Forzar eliminación aunque el job esté bloqueado (borra el lock en Redis)',
-  })
-  parseForce(): boolean {
-    return true;
-  }
+  async run(passedParam: string[], _options?: CancelOptions): Promise<void> {
+    const processId = passedParam[0];
+    const state = await this.processMonitor.getById(processId);
 
-  async run(passedParam: string[], options: CancelOptions): Promise<void> {
-    const jobId = passedParam[0];
-    const queue = resolveQueue(options.queue, this.orchQueue, this.pdfQueue, this.llmQueue);
-    if (!queue) {
-      console.error(`  Cola desconocida: ${options.queue}`);
+    if (!state) {
+      console.error(`\n  ✗ Proceso "${processId}" no encontrado.\n`);
       process.exit(1);
     }
 
-    const job = await queue.getJob(jobId);
-    if (!job) {
-      console.error(`  Job "${jobId}" no encontrado en "${options.queue}".`);
-      process.exit(1);
+    if (state.status === 'cancelled') {
+      console.log(`\n  El proceso ya está cancelado.\n`);
+      process.exit(0);
     }
 
-    try {
-      if (options.force) {
-        const client = await (queue as any).client;
-        const lockKey = `bull:${options.queue}:${jobId}:lock`;
-        await client.del(lockKey);
-      }
-      await job.remove();
-      console.log(`\n  ✓ Job "${jobId}" eliminado de "${options.queue}".\n`);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.error(`\n  ✗ No se pudo eliminar "${jobId}": ${msg}\n`);
-      process.exit(1);
-    }
+    await this.processMonitor.update(processId, {
+      status: 'cancelled',
+      currentJobId: null,
+      currentQueue: null,
+    });
 
+    console.log(`\n  ✓ Proceso "${processId}" cancelado.\n`);
     process.exit(0);
   }
 }
@@ -243,39 +145,14 @@ export class JobsCancelCommand extends CommandRunner {
 
 @SubCommand({
   name: 'drain',
-  description: 'Elimina todos los jobs en espera de una cola (o todas si no se especifica)',
+  description: 'Vacía mensajes en espera vía RabbitMQ Management UI',
   arguments: '[queue]',
 })
 export class JobsDrainCommand extends CommandRunner {
-  constructor(
-    @InjectQueue(ORCHESTRATOR_QUEUE) private readonly orchQueue: Queue,
-    @InjectQueue(PDF_TO_MD_QUEUE) private readonly pdfQueue: Queue,
-    @InjectQueue(LLM_QUEUE) private readonly llmQueue: Queue,
-  ) {
-    super();
-  }
-
   async run(passedParam: string[]): Promise<void> {
-    const name = passedParam[0];
-    const queues: Record<string, Queue> = {
-      [ORCHESTRATOR_QUEUE]: this.orchQueue,
-      [PDF_TO_MD_QUEUE]: this.pdfQueue,
-      [LLM_QUEUE]: this.llmQueue,
-    };
-
-    const targets = name ? [name] : [...ALL_QUEUES];
-
-    for (const n of targets) {
-      const q = queues[n];
-      if (!q) {
-        console.error(`  Cola desconocida: ${n}`);
-        continue;
-      }
-      await q.drain();
-      console.log(`  ✓ Cola "${n}" vaciada (waiting + delayed eliminados).`);
-    }
-
-    console.log('');
+    const queue = passedParam[0] ?? 'todas las colas';
+    console.log(`\n  Para vaciar "${queue}", usa RabbitMQ Management UI:`);
+    console.log(`  http://localhost:15672  →  Queues → <cola> → Actions → Purge\n`);
     process.exit(0);
   }
 }
@@ -284,7 +161,7 @@ export class JobsDrainCommand extends CommandRunner {
 
 @Command({
   name: 'jobs',
-  description: 'Gestiona jobs y colas de BullMQ',
+  description: 'Gestiona jobs y colas de RabbitMQ',
   subCommands: [
     JobsListCommand,
     JobsPauseCommand,
@@ -299,13 +176,13 @@ export class JobsCommand extends CommandRunner {
   Uso: jobs <subcomando> [opciones]
 
   Subcomandos:
-    list              Lista jobs activos en todas las colas
-    pause <queue>     Pausa una cola
-    resume <queue>    Reanuda una cola pausada
-    cancel <jobId>    Cancela y elimina un job (-q <queue> requerido)
-    drain [queue]     Vacía jobs en espera (todas las colas si se omite)
+    list              Lista procesos activos/pausados
+    cancel <id>       Cancela un proceso por ID
+    pause <queue>     Instrucciones para pausar una cola (Management UI)
+    resume <queue>    Instrucciones para reanudar una cola (Management UI)
+    drain [queue]     Instrucciones para vaciar una cola (Management UI)
 
-  Colas disponibles: orchestrator | pdf-to-md | llm
+  RabbitMQ Management UI: http://localhost:15672
 `);
     process.exit(0);
   }

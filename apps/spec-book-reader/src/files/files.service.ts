@@ -5,8 +5,7 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { InjectQueue } from '@nestjs/bullmq';
-import { Queue } from 'bullmq';
+import { AmqpConnection } from '@golevelup/nestjs-rabbitmq';
 import { randomUUID } from 'crypto';
 import { existsSync, mkdirSync, renameSync, rmSync, readFileSync } from 'fs';
 import { join, resolve } from 'path';
@@ -31,7 +30,7 @@ export class FilesService {
   constructor(
     private readonly config: ConfigService,
     private readonly processMonitor: ProcessMonitorService,
-    @InjectQueue(ORCHESTRATOR_QUEUE) private readonly orchQueue: Queue,
+    private readonly amqpConnection: AmqpConnection,
   ) {}
 
   async upload(
@@ -41,6 +40,7 @@ export class FilesService {
     budgetContextRaw?: string,
   ): Promise<FileRecord> {
     const fileId = randomUUID();
+    const orchJobId = randomUUID();
     const safeUserId = userId.replace(/[^a-zA-Z0-9_-]/g, '');
 
     const userDir = this.userFilesDir(safeUserId);
@@ -58,7 +58,7 @@ export class FilesService {
     const now = new Date().toISOString();
     const state: ProcessState = {
       processId: fileId,
-      orchestratorJobId: 'pending',
+      orchestratorJobId: orchJobId,
       status: 'running',
       currentStep: null,
       currentJobId: null,
@@ -74,7 +74,6 @@ export class FilesService {
       budgetContext,
     };
 
-    // Save state before enqueuing so orchestrator finds existing record
     await this.processMonitor.save(state);
 
     const payload: StateJobPayload = {
@@ -83,11 +82,13 @@ export class FilesService {
       channelId: fileId,
       data: { pdfUrl: destPath, overrideJobId: fileId },
     };
-    const job = await this.orchQueue.add(ORCHESTRATOR_QUEUE, payload);
 
-    await this.processMonitor.update(fileId, { orchestratorJobId: job.id! });
+    await this.amqpConnection.publish('', ORCHESTRATOR_QUEUE, payload, {
+      correlationId: orchJobId,
+      persistent: true,
+    });
 
-    return this.toFileRecord({ ...state, orchestratorJobId: job.id! });
+    return this.toFileRecord(state);
   }
 
   async list(userId: string): Promise<FileRecord[]> {
@@ -206,11 +207,9 @@ export class FilesService {
     let currencyCode = item.currencyCode ?? defaultCurrency;
     let confidence = item.confidence ?? 0.5;
 
-    // §9.1 validations
     const rawControl = (item.controlNo ?? '').replace(/[^0-9]/g, '').slice(0, 8);
     const controlNo = rawControl || '0';
 
-    // Move non-digit prefix chars to alphaControlNo if controlNo had letters
     const alphaFromControl = (item.controlNo ?? '').replace(/[0-9]/g, '').slice(0, 5) || null;
     const alphaControlNo = item.alphaControlNo
       ? item.alphaControlNo.slice(0, 5)

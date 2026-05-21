@@ -1,52 +1,60 @@
-import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { QueueEvents } from 'bullmq';
-import { ORCHESTRATOR_QUEUE } from 'sbr/core';
+import { Injectable } from '@nestjs/common';
+import { RabbitSubscribe } from '@golevelup/nestjs-rabbitmq';
 import { ProcessMonitorService } from 'sbr/process-monitor';
+
+type AmqpMsg = { fields: { routingKey: string } };
 import { ProcessesGateway } from './processes.gateway';
 
 @Injectable()
-export class ProcessesBridgeService implements OnModuleInit, OnModuleDestroy {
-  private queueEvents: QueueEvents;
-
+export class ProcessesBridgeService {
   constructor(
-    private readonly config: ConfigService,
     private readonly processMonitor: ProcessMonitorService,
     private readonly gateway: ProcessesGateway,
   ) {}
 
-  onModuleInit(): void {
-    const connection = {
-      host: this.config.get<string>('REDIS_HOST', 'localhost'),
-      port: this.config.get<number>('REDIS_PORT', 6379),
-    };
+  @RabbitSubscribe({
+    exchange: 'job-events',
+    routingKey: '*.progress',
+    queue: 'sbr-progress-bridge',
+    queueOptions: { durable: true },
+  })
+  async handleProgress(
+    data: { percentage: number; step: string },
+    amqpMsg: AmqpMsg,
+  ): Promise<void> {
+    const orchJobId = amqpMsg.fields.routingKey.split('.')[0];
+    const processId = await this.resolveProcessId(orchJobId);
+    if (!processId) return;
 
-    this.queueEvents = new QueueEvents(ORCHESTRATOR_QUEUE, { connection });
-
-    this.queueEvents.on('progress', async ({ jobId, data }) => {
-      const processId = await this.resolveProcessId(jobId);
-      if (!processId) return;
-
-      const { percentage, step } = data as { percentage: number; step: string };
-      this.gateway.broadcast('process:progress', { processId, step, percentage });
-      this.processMonitor.update(processId, { lastProgress: { step, percentage } }).catch(() => {});
-    });
-
-    this.queueEvents.on('completed', async ({ jobId }) => {
-      const processId = await this.resolveProcessId(jobId);
-      if (!processId) return;
-      this.gateway.broadcast('process:status', { processId, status: 'completed' });
-    });
-
-    this.queueEvents.on('failed', async ({ jobId }) => {
-      const processId = await this.resolveProcessId(jobId);
-      if (!processId) return;
-      this.gateway.broadcast('process:status', { processId, status: 'failed' });
-    });
+    const { percentage, step } = data;
+    this.gateway.broadcast('process:progress', { processId, step, percentage });
+    this.processMonitor.update(processId, { lastProgress: { step, percentage } }).catch(() => {});
   }
 
-  async onModuleDestroy(): Promise<void> {
-    await this.queueEvents?.close();
+  @RabbitSubscribe({
+    exchange: 'job-events',
+    routingKey: '*.completed',
+    queue: 'sbr-completed-bridge',
+    queueOptions: { durable: true },
+  })
+  async handleCompleted(_: unknown, amqpMsg: AmqpMsg): Promise<void> {
+    const orchJobId = amqpMsg.fields.routingKey.split('.')[0];
+    const processId = await this.resolveProcessId(orchJobId);
+    if (!processId) return;
+    this.gateway.broadcast('process:status', { processId, status: 'completed' });
+  }
+
+  @RabbitSubscribe({
+    exchange: 'job-events',
+    routingKey: '*.failed',
+    queue: 'sbr-failed-bridge',
+    queueOptions: { durable: true },
+  })
+  async handleFailed(_: unknown, amqpMsg: AmqpMsg): Promise<void> {
+    const orchJobId = amqpMsg.fields.routingKey.split('.')[0];
+    const processId = await this.resolveProcessId(orchJobId);
+    if (!processId) return;
+    this.gateway.broadcast('process:status', { processId, status: 'failed' });
   }
 
   private async resolveProcessId(orchestratorJobId: string): Promise<string | null> {

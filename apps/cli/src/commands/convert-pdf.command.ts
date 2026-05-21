@@ -1,6 +1,6 @@
 import { Command, CommandRunner, Option } from 'nest-commander';
-import { InjectQueue } from '@nestjs/bullmq';
-import { Queue, QueueEvents } from 'bullmq';
+import { AmqpConnection } from '@golevelup/nestjs-rabbitmq';
+import { randomUUID } from 'crypto';
 import { PDF_TO_MD_QUEUE, MARKITDOWN_QUEUE, StateJobPayload } from 'sbr/core';
 import { ConfigService } from '@nestjs/config';
 
@@ -25,8 +25,7 @@ function renderBar(percentage: number, step: string): void {
 export class ConvertPdfCommand extends CommandRunner {
   constructor(
     private readonly configService: ConfigService,
-    @InjectQueue(PDF_TO_MD_QUEUE) private readonly pdfToMdQueue: Queue,
-    @InjectQueue(MARKITDOWN_QUEUE) private readonly markitdownQueue: Queue,
+    private readonly amqpConnection: AmqpConnection,
   ) {
     super();
   }
@@ -42,64 +41,70 @@ export class ConvertPdfCommand extends CommandRunner {
 
     const converterType = this.configService.get<string>('PDF_CONVERTER_TYPE', 'pdf-to-md');
     const useMarkitdown = converterType === 'markitdown';
-    const queue = useMarkitdown ? this.markitdownQueue : this.pdfToMdQueue;
     const queueName = useMarkitdown ? MARKITDOWN_QUEUE : PDF_TO_MD_QUEUE;
 
-    const connection = {
-      host: this.configService.get<string>('REDIS_HOST', 'localhost'),
-      port: this.configService.get<number>('REDIS_PORT', 6379),
-    };
-
-    const queueEvents = new QueueEvents(queueName, { connection });
+    const jobId = randomUUID();
 
     const payload: StateJobPayload = {
-      sessionId: crypto.randomUUID(),
+      sessionId: randomUUID(),
       channel: 'cli',
-      channelId: crypto.randomUUID(),
+      channelId: randomUUID(),
       data: { filePath: pdfPath, singleFile },
     };
 
     console.log(`\n  Convirtiendo PDF con ${useMarkitdown ? 'MarkItDown' : 'pdf-to-md'}…\n`);
-    const job = await queue.add(queueName, payload);
+
+    const ch = this.amqpConnection.managedChannel;
+    const { queue: eventQ } = await ch.assertQueue('', { exclusive: true, autoDelete: true });
+    await ch.bindQueue(eventQ, 'job-events', `${jobId}.progress`);
+    await ch.bindQueue(eventQ, 'job-events', `${jobId}.completed`);
+    await ch.bindQueue(eventQ, 'job-events', `${jobId}.failed`);
+
+    // Subscribe before publishing to avoid missing events
+    const waitForResult = new Promise<void>((resolve, reject) => {
+      void ch.consume(eventQ, (msg) => {
+        if (!msg) return;
+        ch.ack(msg);
+        const routingKey = msg.fields.routingKey;
+        let data: any;
+        try {
+          data = JSON.parse(msg.content.toString());
+        } catch {
+          return;
+        }
+
+        if (routingKey.endsWith('.progress')) {
+          const { percentage, step } = data as { percentage: number; step: string };
+          renderBar(percentage, step);
+        } else if (routingKey.endsWith('.completed')) {
+          process.stdout.write('\n');
+          const result = (data as { result?: any })?.result ?? data;
+          try {
+            console.log(`\n  ✓ Conversión completada`);
+            if (result.outputFile) console.log(`  Archivo de salida:    ${result.outputFile}`);
+            if (result.outputDir) console.log(`  Directorio de salida: ${result.outputDir}`);
+            if (result.imagesDir) console.log(`  Imágenes extraídas:   ${result.imagesDir}`);
+            if (result.totalPages) console.log(`  Páginas procesadas:   ${result.totalPages}`);
+          } catch {
+            console.log(`\n  ✓ Conversión completada`);
+          }
+          resolve();
+        } else if (routingKey.endsWith('.failed')) {
+          process.stdout.write('\n');
+          const reason = (data as { reason?: string })?.reason ?? 'Unknown error';
+          console.error(`\n  ✗ Error: ${reason}`);
+          reject(new Error(reason));
+        }
+      });
+    });
+
+    await this.amqpConnection.publish('', queueName, payload, {
+      correlationId: jobId,
+      persistent: true,
+    });
 
     renderBar(0, 'Esperando worker…');
 
-    await new Promise<void>((resolve, reject) => {
-      queueEvents.on('progress', ({ jobId, data }) => {
-        if (jobId !== job.id) return;
-        const { percentage, step } = data as { percentage: number; step: string };
-        renderBar(percentage, step);
-      });
-
-      queueEvents.on('completed', ({ jobId, returnvalue }) => {
-        if (jobId !== job.id) return;
-        process.stdout.write('\n');
-
-        try {
-          const result = JSON.parse(returnvalue) as {
-            outputFile?: string;
-            outputDir?: string;
-            imagesDir?: string;
-            totalPages?: number;
-          };
-          console.log(`\n  ✓ Conversión completada`);
-          if (result.outputFile) console.log(`  Archivo de salida:    ${result.outputFile}`);
-          if (result.outputDir) console.log(`  Directorio de salida: ${result.outputDir}`);
-          if (result.imagesDir) console.log(`  Imágenes extraídas:   ${result.imagesDir}`);
-          if (result.totalPages) console.log(`  Páginas procesadas:   ${result.totalPages}`);
-        } catch {
-          console.log(`\n  ✓ Conversión completada`);
-        }
-
-        void queueEvents.close().then(resolve);
-      });
-
-      queueEvents.on('failed', ({ jobId, failedReason }) => {
-        if (jobId !== job.id) return;
-        process.stdout.write('\n');
-        console.error(`\n  ✗ Error: ${failedReason}`);
-        void queueEvents.close().then(() => reject(new Error(failedReason)));
-      });
-    });
+    await waitForResult;
   }
 }
