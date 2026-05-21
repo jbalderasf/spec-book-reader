@@ -68,7 +68,7 @@ export class MarkitdownProcessor {
 
     const scriptPath =
       process.env.MARKITDOWN_WORKER_PATH ??
-      path.resolve(process.cwd(), '..', 'markitdown-worker', 'main.py');
+      path.resolve(process.cwd(), 'workers', 'markitdown-worker', 'main.py');
 
     const pythonBin =
       process.env.MARKITDOWN_PYTHON ??

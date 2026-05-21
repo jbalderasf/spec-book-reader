@@ -29,13 +29,22 @@ npm run test:e2e           # E2E tests
 
 ## Architecture
 
-NestJS monorepo (`nest-cli.json`) with three apps and one shared library:
+NestJS monorepo (`nest-cli.json`) with three apps, one shared library, and Python workers:
 
 ```
-apps/spec-book-reader/   # HTTP server (port 3000) — minimal, currently a shell
-apps/cli/                # nest-commander CLI — user entry point for PDF jobs
-apps/orchestrator/       # BullMQ queue processor microservice (port 4100)
-libs/core/               # Shared queue constants, worker names, payload types
+apps/spec-book-reader/        # HTTP server (port 3000) — minimal, currently a shell
+apps/cli/                     # nest-commander CLI — user entry point for PDF jobs
+apps/orchestrator/            # RabbitMQ queue processor microservice (port 4100)
+libs/core/                    # Shared queue constants, worker names, payload types
+workers/markitdown-worker/    # Python subprocess — PDF→Markdown via MarkItDown
+```
+
+### Python Workers Setup
+
+```bash
+cd workers/markitdown-worker
+python3.12 -m venv .venv
+.venv/bin/pip install -r requirements.txt
 ```
 
 ### Job Pipeline
