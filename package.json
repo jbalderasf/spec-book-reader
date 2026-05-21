@@ -20,7 +20,8 @@
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./apps/spec-book-reader/test/jest-e2e.json",
     "test:api": "bash scripts/test-api.sh",
-    "test:ws": "npx ts-node -r tsconfig-paths/register scripts/test-ws.ts"
+    "test:ws": "npx ts-node -r tsconfig-paths/register scripts/test-ws.ts",
+    "docs:openapi": "npx ts-node -r tsconfig-paths/register scripts/generate-openapi.ts"
   },
   "dependencies": {
     "@langchain/anthropic": "^1.3.28",

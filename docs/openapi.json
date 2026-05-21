@@ -1,0 +1,543 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/": {
+      "get": {
+        "operationId": "AppController_getHello",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "App"
+        ]
+      }
+    },
+    "/processes": {
+      "post": {
+        "operationId": "ProcessesController_launch",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LaunchProcessDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcessIdResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Lanzar proceso por ruta de archivo",
+        "tags": [
+          "processes"
+        ]
+      },
+      "get": {
+        "operationId": "ProcessesController_findAll",
+        "parameters": [
+          {
+            "name": "user_id",
+            "required": false,
+            "in": "query",
+            "description": "Filtrar por usuario",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Listar procesos (filtrar por user_id si se provee)",
+        "tags": [
+          "processes"
+        ]
+      }
+    },
+    "/processes/upload": {
+      "post": {
+        "operationId": "ProcessesController_launchFromFile",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadFileDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcessIdResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Subir archivo PDF y lanzar proceso",
+        "tags": [
+          "processes"
+        ]
+      }
+    },
+    "/processes/{id}": {
+      "get": {
+        "operationId": "ProcessesController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "processId UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Proceso no encontrado"
+          }
+        },
+        "summary": "Obtener proceso por ID",
+        "tags": [
+          "processes"
+        ]
+      },
+      "delete": {
+        "operationId": "ProcessesController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "processId UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Proceso no encontrado"
+          }
+        },
+        "summary": "Cancelar proceso",
+        "tags": [
+          "processes"
+        ]
+      }
+    },
+    "/processes/{id}/pause": {
+      "patch": {
+        "operationId": "ProcessesController_pause",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "processId UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Proceso no está en ejecución"
+          },
+          "404": {
+            "description": "Proceso no encontrado"
+          }
+        },
+        "summary": "Pausar proceso en ejecución",
+        "tags": [
+          "processes"
+        ]
+      }
+    },
+    "/processes/{id}/resume": {
+      "patch": {
+        "operationId": "ProcessesController_resume",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "processId UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Proceso no está pausado"
+          },
+          "404": {
+            "description": "Proceso no encontrado"
+          }
+        },
+        "summary": "Reanudar proceso pausado",
+        "tags": [
+          "processes"
+        ]
+      }
+    },
+    "/processes/{id}/items": {
+      "get": {
+        "operationId": "ProcessesController_getItems",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "processId UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Array de SpecbookItem (vacío si aún no hay extracción)"
+          }
+        },
+        "summary": "Obtener ítems extraídos del proceso",
+        "tags": [
+          "processes"
+        ]
+      }
+    },
+    "/processes/{id}/checkpoint": {
+      "get": {
+        "operationId": "ProcessesController_getCheckpoint",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "processId UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ExtractionCheckpoint o null"
+          }
+        },
+        "summary": "Obtener checkpoint de extracción LLM",
+        "tags": [
+          "processes"
+        ]
+      }
+    },
+    "/processes/{id}/pdf": {
+      "get": {
+        "operationId": "ProcessesController_getPdf",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "processId UUID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Descargar el PDF asociado al proceso",
+        "tags": [
+          "processes"
+        ]
+      }
+    },
+    "/api/v1/files": {
+      "post": {
+        "operationId": "FilesController_upload",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadFileDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Job aceptado"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Subir PDF y lanzar extracción asíncrona",
+        "tags": [
+          "api/v1/files"
+        ]
+      },
+      "get": {
+        "operationId": "FilesController_list",
+        "parameters": [
+          {
+            "name": "user_id",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Listar archivos del usuario",
+        "tags": [
+          "api/v1/files"
+        ]
+      }
+    },
+    "/api/v1/files/{fileId}/status": {
+      "get": {
+        "operationId": "FilesController_getStatus",
+        "parameters": [
+          {
+            "name": "fileId",
+            "required": true,
+            "in": "path",
+            "description": "UUID del archivo",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Estado puntual de un archivo",
+        "tags": [
+          "api/v1/files"
+        ]
+      }
+    },
+    "/api/v1/files/{fileId}/result": {
+      "get": {
+        "operationId": "FilesController_getResult",
+        "parameters": [
+          {
+            "name": "fileId",
+            "required": true,
+            "in": "path",
+            "description": "UUID del archivo",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "409": {
+            "description": "Archivo aún no completado"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "JSON de extracción completo (solo si status=completed)",
+        "tags": [
+          "api/v1/files"
+        ]
+      }
+    },
+    "/api/v1/files/{fileId}": {
+      "delete": {
+        "operationId": "FilesController_delete",
+        "parameters": [
+          {
+            "name": "fileId",
+            "required": true,
+            "in": "path",
+            "description": "UUID del archivo",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-user-id",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "El archivo no pertenece al usuario"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Eliminar archivo y resultado del repositorio",
+        "tags": [
+          "api/v1/files"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "Spec Book Reader — Agent API",
+    "description": "API para subir PDFs, monitorear extracción de FF&E/OS&E y consumir resultados. Referencia de integración para InternalMVCCore (.NET portal).",
+    "version": "1.0",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [
+    {
+      "url": "http://localhost:4101",
+      "description": "Local development"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "Bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "API Key",
+        "type": "http"
+      }
+    },
+    "schemas": {
+      "LaunchProcessDto": {
+        "type": "object",
+        "properties": {
+          "pdfUrl": {
+            "type": "string",
+            "example": "/absolute/path/to/file.pdf",
+            "description": "Ruta absoluta al archivo PDF"
+          },
+          "converterType": {
+            "type": "string",
+            "enum": [
+              "pdf-to-md",
+              "markitdown"
+            ],
+            "description": "Converter PDF a usar (default: PDF_CONVERTER_TYPE env var)"
+          },
+          "pageRanges": {
+            "type": "string",
+            "example": "1-10,25-30",
+            "description": "Rangos de páginas a extraer, separados por coma. Sobreescribe EXTRACT_PAGE_RANGES del .env"
+          },
+          "userId": {
+            "type": "string",
+            "example": "user-123",
+            "description": "ID del usuario propietario del proceso"
+          }
+        },
+        "required": [
+          "pdfUrl"
+        ]
+      },
+      "ProcessIdResponseDto": {
+        "type": "object",
+        "properties": {
+          "processId": {
+            "type": "string",
+            "example": "550e8400-e29b-41d4-a716-446655440000"
+          }
+        },
+        "required": [
+          "processId"
+        ]
+      },
+      "UploadFileDto": {
+        "type": "object",
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "description": "ID del usuario dueño del archivo"
+          },
+          "original_name": {
+            "type": "string",
+            "description": "Nombre original del archivo para mostrar en UI"
+          },
+          "budget_context": {
+            "type": "string",
+            "description": "Contexto del presupuesto serializado como JSON string",
+            "example": "{\"budget_id\":12345,\"default_currency\":\"USD\",\"available_uom_codes\":[\"EA\",\"LF\"]}"
+          },
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "description": "Archivo PDF"
+          }
+        },
+        "required": [
+          "user_id",
+          "original_name",
+          "file"
+        ]
+      }
+    }
+  }
+}
