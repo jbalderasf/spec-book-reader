@@ -19,6 +19,7 @@ export interface ProcessState {
   updatedAt: string;
   error?: string;
   lastProgress?: { step: string; percentage: number };
+  clientId?: string;
   userId?: string;
   originalName?: string;
   budgetContext?: BudgetContext;

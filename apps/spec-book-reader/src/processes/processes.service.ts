@@ -21,12 +21,13 @@ export class ProcessesService {
 
   async launchFromFile(
     file: Express.Multer.File,
-    opts?: { converterType?: 'pdf-to-md' | 'markitdown'; pageRanges?: string; userId?: string },
+    opts: { converterType?: 'pdf-to-md' | 'markitdown'; pageRanges?: string; userId?: string },
+    clientId: string,
   ): Promise<{ processId: string }> {
-    return this.launch({ pdfUrl: file.path, ...opts });
+    return this.launch({ pdfUrl: file.path, ...opts }, clientId);
   }
 
-  async launch(dto: LaunchProcessDto): Promise<{ processId: string }> {
+  async launch(dto: LaunchProcessDto, clientId: string): Promise<{ processId: string }> {
     const processId = randomUUID();
     const sessionId = randomUUID();
     const orchJobId = randomUUID();
@@ -40,6 +41,7 @@ export class ProcessesService {
       sessionId,
       channel: 'web',
       channelId: processId,
+      clientId,
       data: { pdfUrl: dto.pdfUrl, overrideJobId: processId, ...converterFields, ...pageRangesField },
     };
 
@@ -56,6 +58,7 @@ export class ProcessesService {
       channelId: processId,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
+      clientId,
       ...(dto.userId ? { userId: dto.userId } : {}),
     });
 
@@ -68,20 +71,22 @@ export class ProcessesService {
     return { processId };
   }
 
-  async findAll(userId?: string): Promise<ProcessState[]> {
-    const all = await this.processMonitor.getAll();
+  async findAll(clientId: string, userId?: string): Promise<ProcessState[]> {
+    const all = await this.processMonitor.getAll(clientId);
     if (!userId) return all;
     return all.filter((p) => p.userId === userId);
   }
 
-  async findOne(processId: string): Promise<ProcessState> {
+  async findOne(processId: string, clientId: string): Promise<ProcessState> {
     const state = await this.processMonitor.getById(processId);
-    if (!state) throw new NotFoundException(`Proceso "${processId}" no encontrado`);
+    if (!state || state.clientId !== clientId) {
+      throw new NotFoundException(`Proceso "${processId}" no encontrado`);
+    }
     return state;
   }
 
-  async pause(processId: string): Promise<ProcessState> {
-    const state = await this.findOne(processId);
+  async pause(processId: string, clientId: string): Promise<ProcessState> {
+    const state = await this.findOne(processId, clientId);
 
     if (state.status !== 'running') {
       throw new BadRequestException(
@@ -96,8 +101,8 @@ export class ProcessesService {
     });
   }
 
-  async resume(processId: string): Promise<ProcessState> {
-    const state = await this.findOne(processId);
+  async resume(processId: string, clientId: string): Promise<ProcessState> {
+    const state = await this.findOne(processId, clientId);
 
     if (state.status !== 'paused') {
       throw new BadRequestException(
@@ -124,7 +129,7 @@ export class ProcessesService {
       data: jobData,
     };
 
-    await this.amqpConnection.publish('', ORCHESTRATOR_QUEUE, payload, {
+    await this.amqpConnection.publish('', ORCHESTRATOR_QUEUE, { ...payload, clientId }, {
       correlationId: orchJobId,
       persistent: true,
     });
@@ -135,8 +140,8 @@ export class ProcessesService {
     });
   }
 
-  async cancel(processId: string): Promise<ProcessState> {
-    const state = await this.findOne(processId);
+  async cancel(processId: string, clientId: string): Promise<ProcessState> {
+    const state = await this.findOne(processId, clientId);
 
     if (state.status === 'cancelled') {
       return state;
@@ -149,8 +154,8 @@ export class ProcessesService {
     });
   }
 
-  async getItems(processId: string): Promise<unknown[]> {
-    const state = await this.findOne(processId);
+  async getItems(processId: string, clientId: string): Promise<unknown[]> {
+    const state = await this.findOne(processId, clientId);
     if (!state.outputDir) return [];
     const filePath = join(state.outputDir, 'extraction', 'items.json');
     if (!existsSync(filePath)) return [];
@@ -158,8 +163,8 @@ export class ProcessesService {
     return JSON.parse(raw) as unknown[];
   }
 
-  async getCheckpoint(processId: string): Promise<unknown | null> {
-    const state = await this.findOne(processId);
+  async getCheckpoint(processId: string, clientId: string): Promise<unknown | null> {
+    const state = await this.findOne(processId, clientId);
     if (!state.outputDir) return null;
     const filePath = join(state.outputDir, 'extraction', 'checkpoint.json');
     if (!existsSync(filePath)) return null;
@@ -167,8 +172,8 @@ export class ProcessesService {
     return JSON.parse(raw);
   }
 
-  async getPdfUrl(processId: string): Promise<string> {
-    const state = await this.findOne(processId);
+  async getPdfUrl(processId: string, clientId: string): Promise<string> {
+    const state = await this.findOne(processId, clientId);
     if (!state.pdfUrl) throw new NotFoundException('Este proceso no tiene PDF asociado');
     return state.pdfUrl;
   }

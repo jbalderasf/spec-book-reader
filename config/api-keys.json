@@ -1,0 +1,7 @@
+[
+  {
+    "key": "psu_bzr2njhbr4ztdosckcj71q1d5ynrjhj3",
+    "client": "test-client",
+    "scopes": ["processes", "files"]
+  }
+]

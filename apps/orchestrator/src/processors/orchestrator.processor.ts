@@ -60,6 +60,8 @@ export class OrchestratorProcessor {
         pageRanges?: string;
       };
 
+    const clientId = payload.clientId ?? '__default';
+
     const effectiveConverter =
       converterType ??
       this.configService.get<string>('PDF_CONVERTER_TYPE', 'pdf-to-md');
@@ -77,6 +79,7 @@ export class OrchestratorProcessor {
       outputDir = path.resolve(
         process.cwd(),
         this.configService.get('OUT_PATH', 'out'),
+        clientId,
         processId,
       );
       this.logger.log(
@@ -126,6 +129,7 @@ export class OrchestratorProcessor {
             channelId: payload.channelId,
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
+            clientId,
           })
           .catch((e: Error) =>
             this.logger.warn(`processMonitor.save failed: ${e.message}`),

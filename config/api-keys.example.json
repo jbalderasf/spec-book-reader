@@ -1,0 +1,7 @@
+[
+  {
+    "key": "psu_<random-32-chars>",
+    "client": "client-name",
+    "scopes": ["inventory:read"]
+  }
+]

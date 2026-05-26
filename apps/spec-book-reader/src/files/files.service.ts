@@ -37,13 +37,14 @@ export class FilesService {
     file: Express.Multer.File,
     userId: string,
     originalName: string,
+    clientId: string,
     budgetContextRaw?: string,
   ): Promise<FileRecord> {
     const fileId = randomUUID();
     const orchJobId = randomUUID();
     const safeUserId = userId.replace(/[^a-zA-Z0-9_-]/g, '');
 
-    const userDir = this.userFilesDir(safeUserId);
+    const userDir = this.userFilesDir(safeUserId, clientId);
     mkdirSync(userDir, { recursive: true });
     const destPath = resolve(userDir, `${fileId}.pdf`);
     renameSync(file.path, destPath);
@@ -69,6 +70,7 @@ export class FilesService {
       channelId: fileId,
       createdAt: now,
       updatedAt: now,
+      clientId,
       userId: safeUserId,
       originalName: originalName || file.originalname,
       budgetContext,
@@ -80,6 +82,7 @@ export class FilesService {
       sessionId: state.sessionId,
       channel: 'web',
       channelId: fileId,
+      clientId,
       data: { pdfUrl: destPath, overrideJobId: fileId },
     };
 
@@ -91,16 +94,16 @@ export class FilesService {
     return this.toFileRecord(state);
   }
 
-  async list(userId: string): Promise<FileRecord[]> {
-    const all = await this.processMonitor.getAll();
+  async list(userId: string, clientId: string): Promise<FileRecord[]> {
+    const all = await this.processMonitor.getAll(clientId);
     return all
       .filter((s) => s.userId === userId)
       .map((s) => this.toFileRecord(s));
   }
 
-  async getStatus(fileId: string): Promise<object> {
+  async getStatus(fileId: string, clientId: string): Promise<object> {
     const state = await this.processMonitor.getById(fileId);
-    if (!state) throw new NotFoundException(`File "${fileId}" not found`);
+    if (!state || state.clientId !== clientId) throw new NotFoundException(`File "${fileId}" not found`);
 
     return {
       file_id: fileId,
@@ -111,9 +114,9 @@ export class FilesService {
     };
   }
 
-  async getResult(fileId: string): Promise<object> {
+  async getResult(fileId: string, clientId: string): Promise<object> {
     const state = await this.processMonitor.getById(fileId);
-    if (!state) throw new NotFoundException(`File "${fileId}" not found`);
+    if (!state || state.clientId !== clientId) throw new NotFoundException(`File "${fileId}" not found`);
 
     if (state.status !== 'completed') {
       throw new ConflictException({
@@ -140,24 +143,24 @@ export class FilesService {
     };
   }
 
-  async delete(fileId: string, userId: string): Promise<void> {
+  async delete(fileId: string, userId: string, clientId: string): Promise<void> {
     const state = await this.processMonitor.getById(fileId);
-    if (!state) throw new NotFoundException(`File "${fileId}" not found`);
+    if (!state || state.clientId !== clientId) throw new NotFoundException(`File "${fileId}" not found`);
     if (state.userId !== userId) throw new ForbiddenException();
 
     const outBase = resolve(process.cwd(), this.config.get<string>('OUT_PATH', 'out'));
-    const outDir = join(outBase, fileId);
+    const outDir = join(outBase, clientId, fileId);
     if (existsSync(outDir)) rmSync(outDir, { recursive: true, force: true });
 
-    const pdfPath = join(this.userFilesDir(userId), `${fileId}.pdf`);
+    const pdfPath = join(this.userFilesDir(userId, clientId), `${fileId}.pdf`);
     if (existsSync(pdfPath)) rmSync(pdfPath);
 
     await this.processMonitor.delete(fileId);
   }
 
-  private userFilesDir(userId: string): string {
+  private userFilesDir(userId: string, clientId: string): string {
     const uploadsBase = this.config.get<string>('UPLOADS_PATH', 'uploads');
-    return join(uploadsBase, 'users', userId);
+    return join(uploadsBase, clientId, 'users', userId);
   }
 
   private toFileRecord(state: ProcessState): FileRecord {

@@ -6,8 +6,8 @@ import { ProcessState } from './process-monitor.types';
 export class ProcessMonitorService {
   constructor(private readonly provider: ProcessMonitorProvider) {}
 
-  getAll(): Promise<ProcessState[]> {
-    return this.provider.getAll();
+  getAll(clientId?: string): Promise<ProcessState[]> {
+    return this.provider.getAll(clientId);
   }
 
   getById(processId: string): Promise<ProcessState | null> {

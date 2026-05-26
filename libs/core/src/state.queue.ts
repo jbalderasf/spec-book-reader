@@ -11,5 +11,6 @@ export interface StateJobPayload {
   sessionId: string;
   channel: ChannelType;
   channelId: string;
+  clientId?: string;
   data: Record<string, any>;
 }

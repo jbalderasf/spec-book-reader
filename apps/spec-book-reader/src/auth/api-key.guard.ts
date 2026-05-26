@@ -1,18 +1,32 @@
-import { Injectable, CanActivate, ExecutionContext } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import type { Request } from 'express';
+import {
+  CanActivate,
+  ExecutionContext,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { Request } from 'express';
+import { ApiKeysService } from './api-keys.service';
 
 @Injectable()
 export class ApiKeyGuard implements CanActivate {
-  constructor(private readonly config: ConfigService) {}
+  constructor(private readonly apiKeys: ApiKeysService) {}
 
   canActivate(context: ExecutionContext): boolean {
-    const apiKey = this.config.get<string>('AGENT_API_KEY', '');
-    if (!apiKey) return true;
+    const request = context.switchToHttp().getRequest<Request>();
+    const key = request.headers['x-api-key'] as string | undefined;
 
-    const req = context.switchToHttp().getRequest<Request>();
-    const auth = (req.headers['authorization'] ?? '') as string;
-    if (!auth.startsWith('Bearer ')) return false;
-    return auth.slice(7) === apiKey;
+    if (!key) {
+      throw new UnauthorizedException('Missing x-api-key header');
+    }
+
+    const entry = this.apiKeys.find(key);
+
+    if (!entry) {
+      throw new UnauthorizedException('Invalid API key');
+    }
+
+    (request as any).apiClient = entry;
+
+    return true;
   }
 }

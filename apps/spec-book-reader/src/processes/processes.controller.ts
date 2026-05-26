@@ -10,6 +10,7 @@ import {
   HttpCode,
   UploadedFile,
   UseInterceptors,
+  UseGuards,
   Res,
   StreamableFile,
 } from '@nestjs/common';
@@ -26,7 +27,11 @@ import {
   ApiConsumes,
   ApiProperty,
   ApiPropertyOptional,
+  ApiSecurity,
 } from '@nestjs/swagger';
+import { ApiKeyGuard } from '../auth/api-key.guard';
+import { ApiClient } from '../auth/api-client.decorator';
+import type { ApiKeyEntry } from '../auth/api-key.interface';
 import { ProcessesService } from './processes.service';
 import { LaunchProcessDto } from './dto/launch-process.dto';
 
@@ -50,6 +55,8 @@ class ProcessIdResponseDto {
 }
 
 @ApiTags('processes')
+@ApiSecurity('ApiKey')
+@UseGuards(ApiKeyGuard)
 @Controller('processes')
 export class ProcessesController {
   constructor(private readonly processesService: ProcessesService) {}
@@ -57,8 +64,8 @@ export class ProcessesController {
   @Post()
   @ApiOperation({ summary: 'Lanzar proceso por ruta de archivo' })
   @ApiResponse({ status: 201, type: ProcessIdResponseDto })
-  launch(@Body() dto: LaunchProcessDto) {
-    return this.processesService.launch(dto);
+  launch(@Body() dto: LaunchProcessDto, @ApiClient() client: ApiKeyEntry) {
+    return this.processesService.launch(dto, client.client);
   }
 
   @Post('upload')
@@ -70,27 +77,32 @@ export class ProcessesController {
   launchFromFile(
     @UploadedFile() file: Express.Multer.File,
     @Body() body: { converterType?: string; pageRanges?: string; userId?: string },
+    @ApiClient() client: ApiKeyEntry,
   ) {
-    return this.processesService.launchFromFile(file, {
-      converterType: body.converterType as 'pdf-to-md' | 'markitdown' | undefined,
-      pageRanges: body.pageRanges,
-      userId: body.userId,
-    });
+    return this.processesService.launchFromFile(
+      file,
+      {
+        converterType: body.converterType as 'pdf-to-md' | 'markitdown' | undefined,
+        pageRanges: body.pageRanges,
+        userId: body.userId,
+      },
+      client.client,
+    );
   }
 
   @Get()
   @ApiOperation({ summary: 'Listar procesos (filtrar por user_id si se provee)' })
   @ApiQuery({ name: 'user_id', required: false, description: 'Filtrar por usuario' })
-  findAll(@Query('user_id') userId?: string) {
-    return this.processesService.findAll(userId);
+  findAll(@ApiClient() client: ApiKeyEntry, @Query('user_id') userId?: string) {
+    return this.processesService.findAll(client.client, userId);
   }
 
   @Get(':id')
   @ApiOperation({ summary: 'Obtener proceso por ID' })
   @ApiParam({ name: 'id', description: 'processId UUID' })
   @ApiResponse({ status: 404, description: 'Proceso no encontrado' })
-  findOne(@Param('id') id: string) {
-    return this.processesService.findOne(id);
+  findOne(@Param('id') id: string, @ApiClient() client: ApiKeyEntry) {
+    return this.processesService.findOne(id, client.client);
   }
 
   @Patch(':id/pause')
@@ -99,8 +111,8 @@ export class ProcessesController {
   @ApiParam({ name: 'id', description: 'processId UUID' })
   @ApiResponse({ status: 400, description: 'Proceso no está en ejecución' })
   @ApiResponse({ status: 404, description: 'Proceso no encontrado' })
-  pause(@Param('id') id: string) {
-    return this.processesService.pause(id);
+  pause(@Param('id') id: string, @ApiClient() client: ApiKeyEntry) {
+    return this.processesService.pause(id, client.client);
   }
 
   @Patch(':id/resume')
@@ -109,8 +121,8 @@ export class ProcessesController {
   @ApiParam({ name: 'id', description: 'processId UUID' })
   @ApiResponse({ status: 400, description: 'Proceso no está pausado' })
   @ApiResponse({ status: 404, description: 'Proceso no encontrado' })
-  resume(@Param('id') id: string) {
-    return this.processesService.resume(id);
+  resume(@Param('id') id: string, @ApiClient() client: ApiKeyEntry) {
+    return this.processesService.resume(id, client.client);
   }
 
   @Delete(':id')
@@ -118,24 +130,24 @@ export class ProcessesController {
   @ApiOperation({ summary: 'Cancelar proceso' })
   @ApiParam({ name: 'id', description: 'processId UUID' })
   @ApiResponse({ status: 404, description: 'Proceso no encontrado' })
-  cancel(@Param('id') id: string) {
-    return this.processesService.cancel(id);
+  cancel(@Param('id') id: string, @ApiClient() client: ApiKeyEntry) {
+    return this.processesService.cancel(id, client.client);
   }
 
   @Get(':id/items')
   @ApiOperation({ summary: 'Obtener ítems extraídos del proceso' })
   @ApiParam({ name: 'id', description: 'processId UUID' })
   @ApiResponse({ status: 200, description: 'Array de SpecbookItem (vacío si aún no hay extracción)' })
-  getItems(@Param('id') id: string) {
-    return this.processesService.getItems(id);
+  getItems(@Param('id') id: string, @ApiClient() client: ApiKeyEntry) {
+    return this.processesService.getItems(id, client.client);
   }
 
   @Get(':id/checkpoint')
   @ApiOperation({ summary: 'Obtener checkpoint de extracción LLM' })
   @ApiParam({ name: 'id', description: 'processId UUID' })
   @ApiResponse({ status: 200, description: 'ExtractionCheckpoint o null' })
-  getCheckpoint(@Param('id') id: string) {
-    return this.processesService.getCheckpoint(id);
+  getCheckpoint(@Param('id') id: string, @ApiClient() client: ApiKeyEntry) {
+    return this.processesService.getCheckpoint(id, client.client);
   }
 
   @Get(':id/pdf')
@@ -143,9 +155,10 @@ export class ProcessesController {
   @ApiParam({ name: 'id', description: 'processId UUID' })
   async getPdf(
     @Param('id') id: string,
+    @ApiClient() client: ApiKeyEntry,
     @Res({ passthrough: true }) res: Response,
   ): Promise<StreamableFile> {
-    const pdfPath = await this.processesService.getPdfUrl(id);
+    const pdfPath = await this.processesService.getPdfUrl(id, client.client);
     if (!existsSync(pdfPath)) {
       res.status(404).end();
       return undefined as unknown as StreamableFile;

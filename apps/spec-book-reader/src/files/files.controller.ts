@@ -26,6 +26,8 @@ import {
   ApiResponse,
 } from '@nestjs/swagger';
 import { ApiKeyGuard } from '../auth/api-key.guard';
+import { ApiClient } from '../auth/api-client.decorator';
+import type { ApiKeyEntry } from '../auth/api-key.interface';
 import { FilesService } from './files.service';
 import { UploadFileDto } from './dto/upload-file.dto';
 
@@ -47,35 +49,36 @@ export class FilesController {
     @UploadedFile() file: Express.Multer.File,
     @Body('user_id') userId: string,
     @Body('original_name') originalName: string,
+    @ApiClient() client: ApiKeyEntry,
     @Body('budget_context') budgetContext?: string,
   ) {
     if (!file) throw new BadRequestException('file is required');
     if (!userId) throw new BadRequestException('user_id is required');
-    return this.filesService.upload(file, userId, originalName ?? file.originalname, budgetContext);
+    return this.filesService.upload(file, userId, originalName ?? file.originalname, client.client, budgetContext);
   }
 
   @Get()
   @ApiOperation({ summary: 'Listar archivos del usuario' })
   @ApiQuery({ name: 'user_id', required: true })
-  async list(@Query('user_id') userId: string) {
+  async list(@Query('user_id') userId: string, @ApiClient() client: ApiKeyEntry) {
     if (!userId) throw new BadRequestException('user_id is required');
-    const files = await this.filesService.list(userId);
+    const files = await this.filesService.list(userId, client.client);
     return { user_id: userId, files };
   }
 
   @Get(':fileId/status')
   @ApiOperation({ summary: 'Estado puntual de un archivo' })
   @ApiParam({ name: 'fileId', description: 'UUID del archivo' })
-  getStatus(@Param('fileId') fileId: string) {
-    return this.filesService.getStatus(fileId);
+  getStatus(@Param('fileId') fileId: string, @ApiClient() client: ApiKeyEntry) {
+    return this.filesService.getStatus(fileId, client.client);
   }
 
   @Get(':fileId/result')
   @ApiOperation({ summary: 'JSON de extracción completo (solo si status=completed)' })
   @ApiParam({ name: 'fileId', description: 'UUID del archivo' })
   @ApiResponse({ status: 409, description: 'Archivo aún no completado' })
-  getResult(@Param('fileId') fileId: string) {
-    return this.filesService.getResult(fileId);
+  getResult(@Param('fileId') fileId: string, @ApiClient() client: ApiKeyEntry) {
+    return this.filesService.getResult(fileId, client.client);
   }
 
   @Delete(':fileId')
@@ -87,8 +90,9 @@ export class FilesController {
   async delete(
     @Param('fileId') fileId: string,
     @Headers('x-user-id') userId: string,
+    @ApiClient() client: ApiKeyEntry,
   ) {
     if (!userId) throw new BadRequestException('X-User-Id header is required');
-    await this.filesService.delete(fileId, userId);
+    await this.filesService.delete(fileId, userId, client.client);
   }
 }
